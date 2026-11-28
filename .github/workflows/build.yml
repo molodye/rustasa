@@ -1,0 +1,31 @@
+name: build-docker
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build (arm64 + amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64,linux/amd64
+          # NOTE: push intentionally NOT enabled yet.
+          # Once you decide on a registry target, uncomment push + tag below.
+          # push: true
+          # tags: ghcr.io/molodye/rustasa:latest
+          load: false
+          outputs: type=cacheonly
