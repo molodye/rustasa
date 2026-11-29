@@ -24,7 +24,7 @@ RUN echo '#!/bin/sh\nexit 101' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/pol
  && apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     samba samba-common-bin \
-    apache2 apache2-utils libapache2-mod-dav \
+    apache2 apache2-utils \
     openssh-client sshpass ca-certificates docker.io \
  && rm -f /usr/sbin/policy-rc.d \
  && rm -rf /var/lib/apt/lists/* \
