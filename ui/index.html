@@ -70,6 +70,8 @@ tr:hover{background:var(--panel2)}
   <div id="stats">
     <div class="row"><span>CPU</span><span id="stat-cpu">-</span></div>
     <div class="row"><span>内存</span><span id="stat-mem">-</span></div>
+    <div class="row"><span>存储</span><span id="stat-disk">-</span></div>
+    <div class="row"><span>网速</span><span id="stat-net">-</span></div>
   </div>
 </div>
 <div id="main">
@@ -367,6 +369,16 @@ setInterval(function(){
     if(j.success===200){
       $('#stat-cpu').textContent=(j.data.cpu_percent||0).toFixed(0)+'%';
       $('#stat-mem').textContent=((j.data.mem_used||0)/1024).toFixed(0)+'M';
+      var disk=j.data.disk||[];
+      if(disk.length){
+        var gb=1024*1024*1024;
+        var d=disk[0];
+        for(var i=0;i<disk.length;i++){ if(disk[i].path==='/host'){d=disk[i];break;} }
+        $('#stat-disk').textContent=d.percent.toFixed(0)+'% ('+(d.used/gb).toFixed(0)+'G/'+(d.total/gb).toFixed(0)+'G)';
+      }
+      if(j.data.net){
+        $('#stat-net').textContent='\u2193'+(j.data.net.rx_kbs||0).toFixed(0)+' \u2191'+(j.data.net.tx_kbs||0).toFixed(0)+' KB/s';
+      }
     }
   }).catch(function(){});
 },5000);
