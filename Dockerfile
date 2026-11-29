@@ -19,14 +19,18 @@ RUN cargo build --release
 # Stage 2: runtime
 FROM debian:bookworm-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# policy-rc.d prevents service packages from auto-starting (no init in container).
+RUN echo '#!/bin/sh\nexit 101' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     samba samba-common-bin \
     apache2 apache2-utils libapache2-mod-dav \
     openssh-client sshpass ca-certificates docker.io \
-    && rm -rf /var/lib/apt/lists/* \
-    && a2enmod dav dav_fs \
-    && a2dissite 000-default \
-    && echo "Listen 8081" > /etc/apache2/ports.conf
+ && rm -f /usr/sbin/policy-rc.d \
+ && rm -rf /var/lib/apt/lists/* \
+ && a2enmod dav dav_fs \
+ && (a2dissite 000-default || true) \
+ && echo "Listen 8081" > /etc/apache2/ports.conf
 
 COPY --from=builder /app/target/release/rustasa /usr/local/bin/rustasa
 COPY ui /ui
