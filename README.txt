@@ -15,7 +15,7 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
    - 文件浏览器以 /host 为根，可读宿主全盘所有文件。
    - 支持：进入/返回目录、文本在线查看、新建文件夹、上传、下载、
      复制、移动、删除、重命名。
-   - 写操作（复制/粘贴/编辑/删除/上传/新建）限定在 /DATA 下，与 CasaOS 一致。
+   - 写操作（复制/粘贴/编辑/删除/上传/新建）可在全盘进行（宿主机根目录以可写方式挂载到 /host）。
 
 2. 文件共享（SMB + WebDAV）
    - 在 WebUI 中勾选某个文件夹，即产生“共享”角标。
@@ -36,7 +36,12 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
 
 5. Docker 容器面板
    - 列出宿主机所有容器（带图标）。
-   - 对每个容器可执行：启动 / 停止 / 重启。
+   - 对每个容器可执行：启动 / 停止 / 重启 / 一键升级。
+   - 一键升级：按需唤醒 Watchtower（docker run --rm ... --run-once），只升级指定
+     容器，完成后立即退出并自动清理自身，无常驻后台、不占资源。CLI 部署与
+     compose 部署的容器均适用（按原配置重建，compose 管理标签保留）。注意：
+     升级期间该容器服务短暂中断；挂载了卷/目录的数据不受影响，未挂载的
+     容器内数据会丢失（升级前有确认弹窗提示）。
    - 点击容器查看其配置（由 docker inspect 推导的等效 docker run 命令）。
 
 6. Docker 镜像列表
@@ -45,7 +50,7 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
 
 三、与 CasaOS 保持一致的部分
 --------------------------------------------------------------------------------
-- 文件浏览交互、根目录可读、写操作限定 /DATA 的逻辑与 CasaOS 一致。
+- 文件浏览交互、根目录可读写的逻辑。
 - 共享文件夹出现“共享”角标的交互方式与 CasaOS 一致。
 - SMB 共享由生成 smb.casa.conf 并重载 smbd 实现，机制与 CasaOS 相同。
 - SSH 终端为 WebSocket + 伪终端，体验与 CasaOS 一致。
@@ -59,7 +64,7 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
    不含远程(ZeroTier)等 CasaOS 的扩展组件。
 3. 共享协议：CasaOS 只提供 SMB；Rustasa 额外提供 WebDAV。
 4. Docker 面板：CasaOS 有完整的应用管理；Rustasa 仅提供“查看容器/镜像 +
-   start/stop/restart”的轻量面板，不支持在线创建/编辑容器。
+   start/stop/restart/一键升级”的轻量面板，不支持在线创建/编辑容器。
 5. 前端：CasaOS 使用 Vue3 重前端；Rustasa 为单个轻量 HTML 页面。
 
 五、适用范围与目标用户
@@ -78,12 +83,12 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
 六、Docker 部署参数
 --------------------------------------------------------------------------------
 运行方式：宿主网络模式（--network host）+ privileged，以便：
-  - 访问宿主机完整文件系统（读）
+  - 访问宿主机完整文件系统（读写）
   - 让容器内的 smbd / apache2 直接占用宿主端口（445 / 8081）
   - SSH 终端通过 127.0.0.1 连到宿主的 sshd
   - 通过 /var/run/docker.sock 管理宿主容器
 
-镜像地址（构建成功后）：
+镜像地址（CI 自动推送；首次推送后需在 GitHub Packages 设置中改为 Public）：
   ghcr.io/molodye/rustasa:latest
 
 docker run 命令：
@@ -91,8 +96,7 @@ docker run 命令：
     --name rustasa \
     --privileged \
     --network host \
-    -v /:/host:ro \
-    -v /DATA:/DATA \
+    -v /:/host \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v rustasa-data:/var/lib/rustasa \
     ghcr.io/molodye/rustasa:latest
@@ -100,8 +104,8 @@ docker run 命令：
 参数说明：
   --privileged          需要 root 权限管理 smbd / apache2 / docker 及访问宿主文件。
   --network host        共享宿主网络：SSH 走 127.0.0.1，SMB/WebDAV 直接暴露端口。
-  -v /:/host:ro         把宿主机根目录挂载到容器 /host（只读，供文件浏览器读全盘）。
-  -v /DATA:/DATA        可写卷，文件浏览器的写操作只允许发生在 /DATA。
+  -v /:/host            把宿主机根目录挂载到容器 /host（读写，供文件浏览器浏览/编辑全盘，
+                        含系统目录与所有已挂载的硬盘；新挂载的盘自动可见，无需单独处理）。
   -v /var/run/docker.sock:/var/run/docker.sock
                         让容器内的 docker CLI 能管理宿主机容器/镜像。
   -v rustasa-data:/var/lib/rustasa
@@ -114,13 +118,14 @@ docker run 命令：
 
 前提：
   - 宿主机需已运行 sshd（默认端口 22），SSH 终端才能连接。
-  - /DATA 为可写数据目录（可先在宿主机 mkdir /DATA）。
+  - 首次拉取镜像前，需将 GitHub Packages 中的 rustasa 包设为 Public（一次性）。
 
 七、构建（可选）
 --------------------------------------------------------------------------------
 仓库内置 .github/workflows/docker-build.yml，push 到 main 分支会自动用
-GitHub Actions 构建 linux/arm64 与 linux/amd64 双架构镜像（当前阶段仅验证构建，
-未配置推送）。也可在本机使用仓库内 Dockerfile 手动构建：
+GitHub Actions 构建 linux/arm64 与 linux/amd64 双架构镜像，并推送到
+ghcr.io/molodye/rustasa:latest（首次推送后需在 GitHub Packages 设置中改为
+Public）。也可在本机使用仓库内 Dockerfile 手动构建：
   docker build -t rustasa:latest .
 
 八、文件/目录结构
@@ -150,7 +155,7 @@ Rustasa 是独立开发的轻量化工具，使用 Rust 从零实现，未复制
 但以下交互方式与实现思路参考并致敬了 CasaOS（IceWhaleTech/CasaOS）：
   https://github.com/IceWhaleTech/CasaOS
 
-  - 文件浏览的交互、根目录可读 / 写操作限定数据目录的逻辑
+  - 文件浏览的交互、根目录可读写的逻辑
   - 共享文件夹出现“共享”角标的交互方式
   - SMB 共享通过生成 smb.casa.conf 并重载 smbd 的配置方案
   - SSH 终端(WebSocket + 伪终端)的交互
@@ -159,4 +164,34 @@ Rustasa 是独立开发的轻量化工具，使用 Rust 从零实现，未复制
 
 CasaOS 使用 Apache-2.0 许可证。Rustasa 亦采用 Apache-2.0，本工具为独立的
 轻量化精简版，并非 CasaOS 的官方项目，也不隶属于 IceWhale。
+================================================================================
+
+十、项目分工与致谢
+--------------------------------------------------------------------------------
+本项目由"需求提出方"与两个 AI 协作完成：
+
+- 需求提出 / 产品方向（molodye）：
+  * 提出"轻量化 CasaOS 精简版"的构想
+  * 确定技术路线（Rust 优先、轻量高效）
+  * 明确功能范围（文件管理 / SMB+WebDAV 共享 / SSH 终端 / CPU+存储+网速监控 /
+    Docker 容器与镜像面板）
+  * 确定全盘可读写等关键设计决策
+  * 完成 GitHub Actions 镜像构建与 NanoPi T4 实机测试
+
+- 初版代码实现（DeepSeek）：
+  * 编写项目初版全部代码：Rust 后端（文件 / 共享 / SSH / 监控 / Docker 模块）
+  * 轻量单页 WebUI、Dockerfile 与 GitHub Actions CI
+  * 并根据审查意见完成多轮迭代修复（SSH 终端重构、共享持久化、镜像面板等）
+
+- 代码审查 / 质量把关（opencode，GLM 驱动）：
+  * 逐行审查全部代码，对照官方文档核查第三方 API 真实性
+  * 定位 axum 路由语法、tokio Stream、WebSocket Clone 等编译错误
+  * 定位 Samba 配置未生效、WebDAV 端口冲突、磁盘容量统计、网速字段偏移等
+    功能缺陷
+  * 给出修复方案，修订部署命令与文档
+
+全部代码由 AI 编写：DeepSeek 完成初版与迭代实现，opencode 负责审查把关与修正；
+molodye 负责需求定义、决策与验证。
+
+感谢 CasaOS（IceWhaleTech）的设计思路（见"九、致谢与参考"）。
 ================================================================================
