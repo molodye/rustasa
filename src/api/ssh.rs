@@ -61,7 +61,7 @@ pub async fn ws_ssh(ws: WebSocketUpgrade, Query(q): Query<WsSshQuery>) -> Respon
     ws.on_upgrade(move |socket| ssh_ws_loop(socket, q))
 }
 
-async fn ssh_ws_loop(socket: WebSocket, q: WsSshQuery) {
+async fn ssh_ws_loop(mut socket: WebSocket, q: WsSshQuery) {
     let user = q.username.unwrap_or_default();
     let pass = q.password.unwrap_or_default();
     let port = q.port.unwrap_or_else(|| "22".to_string());
