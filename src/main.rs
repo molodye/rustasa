@@ -1,5 +1,5 @@
 use axum::Router;
-use rustasa::api::router::build_router     ;
+use rustasa::api::router::build_router;
 use rustasa::service::shares::{ensure_dav_listen, init_samba_main};
 
 #[tokio::main]
