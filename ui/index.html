@@ -57,6 +57,14 @@ tr:hover{background:var(--panel2)}
 .term-wrap{background:#000;border-radius:8px;overflow:hidden;height:calc(100vh - 120px)}
 .term-login{display:flex;flex-direction:column;gap:14px;max-width:420px;margin:0 auto;padding-top:8vh}
 .term-login label{font-size:13px;color:var(--muted);margin-bottom:6px;display:block}
+.row-dots{opacity:0;transition:.15s;cursor:pointer;padding:2px 10px;color:var(--muted);border-radius:6px;display:inline-block;line-height:1.2;font-size:16px;user-select:none}
+tr:hover .row-dots{opacity:1}
+.row-dots:hover{background:var(--panel2);color:var(--fg)}
+#row-menu{position:fixed;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:200;display:none;min-width:130px;overflow:hidden}
+#row-menu.show{display:block}
+#row-menu div{padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap}
+#row-menu div:hover{background:var(--panel2)}
+#row-menu div.danger{color:var(--err)}
 </style>
 </head>
 <body>
@@ -83,7 +91,7 @@ tr:hover{background:var(--panel2)}
     <div class="view active" id="view-files">
       <div class="container-header"><span class="muted" id="file-count"></span></div>
       <table>
-        <thead><tr><th>名称</th><th>大小</th><th>类型</th></tr></thead>
+        <thead><tr><th>名称</th><th>大小</th><th>类型</th><th style="width:70px"></th></tr></thead>
         <tbody id="file-list"></tbody>
       </table>
     </div>
@@ -114,6 +122,7 @@ tr:hover{background:var(--panel2)}
   </div>
 </div>
 
+<div id="row-menu"></div>
 <div id="modal">
   <div id="modal-box">
     <div id="modal-head"><span id="modal-title"></span><span class="btn" onclick="closeModal()">&#10005;</span></div>
@@ -126,6 +135,7 @@ tr:hover{background:var(--panel2)}
 <script>
 var state={path:'/',sel:new Set()};
 var wsTerm=null;
+var clip=null;
 
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -161,10 +171,11 @@ function fmtSize(b){
 }
 function fileType(n,d){return d?'目录':(n.split('.').pop()||'文件')}
 
-function row(name,isdir,path){
+function row(name,isdir,path,noMenu){
   var tr=document.createElement('tr');
   tr.innerHTML='<td><span class="name-cell">'+(isdir?'&#128193; ':'&#128196; ')+esc(name)+'</span></td>'+
-    '<td>'+(isdir?'&#8212;':fmtSize(0))+'</td><td>'+fileType(name,isdir)+'</td>';
+    '<td>'+(isdir?'&#8212;':fmtSize(0))+'</td><td>'+fileType(name,isdir)+'</td>'+
+    '<td style="text-align:right">'+(noMenu?'':'<span class="row-dots" title="操作">&#8942;</span>')+'</td>';
   tr.onclick=function(e){
     if(isdir){state.path=path;state.sel.clear();renderFiles();renderToolbar();}
     else{
@@ -173,6 +184,8 @@ function row(name,isdir,path){
       renderToolbar();
     }
   };
+  var dots=tr.querySelector('.row-dots');
+  if(dots)dots.onclick=function(e){e.stopPropagation();openRowMenu(e,path,isdir,name)};
   return tr;
 }
 
@@ -182,7 +195,7 @@ function renderFiles(){
   api('/v1/file?path='+encodeURIComponent(state.path)+'&index=1&size=500').then(function(d){
     $('#file-count').textContent=d.total+' 项';
     $('#breadcrumb').textContent=state.path;
-    if(state.path!=='/'){tb.appendChild(row('..',true,parentPath(state.path)));}
+    if(state.path!=='/'){tb.appendChild(row('..',true,parentPath(state.path),true));}
     d.content.forEach(function(it){
       var r=row(it.name,it.isdir,it.path);
       if(it.extensions&&it.extensions.share&&it.extensions.share.shared){
@@ -209,6 +222,15 @@ function renderToolbar(){
     var sh=document.createElement('button');sh.className='btn';sh.textContent='共享当前目录';
     sh.onclick=function(){createShare(p)};
     tb.appendChild(sh);
+  }
+  if(clip){
+    var paste=document.createElement('button');paste.className='btn primary';
+    paste.textContent='粘贴到此处'+(clip.mode==='cut'?'（剪切）':'（复制）');
+    paste.onclick=function(){doPaste()};
+    tb.appendChild(paste);
+    var cc=document.createElement('button');cc.className='btn';cc.textContent='取消粘贴';
+    cc.onclick=function(){clip=null;renderToolbar()};
+    tb.appendChild(cc);
   }
   if(state.sel.size){
     var del=document.createElement('button');del.className='btn danger';del.textContent='删除('+state.sel.size+')';
@@ -259,6 +281,88 @@ function doNewFolder(){
 function openModal(){$('#modal').classList.add('show')}
 function closeModal(){$('#modal').classList.remove('show')}
 
+document.addEventListener('click',function(){$('#row-menu').classList.remove('show')});
+
+function openRowMenu(e,path,isdir,name){
+  var m=$('#row-menu');m.innerHTML='';
+  if(!isdir)m.appendChild(mi('下载',false,function(){downloadFile(path)}));
+  m.appendChild(mi('拷贝路径',false,function(){copyText(path)}));
+  m.appendChild(mi('重命名',false,function(){renameModal(path,name)}));
+  m.appendChild(mi('剪切',false,function(){setClip('cut',path)}));
+  m.appendChild(mi('复制',false,function(){setClip('copy',path)}));
+  if(isdir)m.appendChild(mi('共享',false,function(){createShare(path)}));
+  m.appendChild(mi('删除',true,function(){deleteOne(path,isdir)}));
+  m.classList.add('show');
+  var mw=m.offsetWidth||140,mh=m.offsetHeight||220;
+  var x=e.clientX,y=e.clientY;
+  if(x+mw>window.innerWidth-8)x=window.innerWidth-mw-8;
+  if(y+mh>window.innerHeight-8)y=window.innerHeight-mh-8;
+  m.style.left=x+'px';m.style.top=y+'px';
+}
+function mi(label,danger,fn){
+  var d=document.createElement('div');d.textContent=label;
+  if(danger)d.className='danger';
+  d.onclick=function(ev){ev.stopPropagation();fn()};
+  return d;
+}
+function downloadFile(p){window.open('/v1/file/download?path='+encodeURIComponent(p),'_blank')}
+function copyText(t){
+  if(navigator.clipboard&&window.isSecureContext){
+    navigator.clipboard.writeText(t).then(function(){toast('路径已复制','ok')}).catch(function(){fallbackCopy(t);toast('路径已复制','ok')});
+  }else{fallbackCopy(t);toast('路径已复制','ok')}
+}
+function fallbackCopy(t){
+  var ta=document.createElement('textarea');ta.value=t;
+  ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy')}catch(e){}
+  ta.remove();
+}
+function setClip(mode,p){clip={mode:mode,path:p};toast(mode==='cut'?'已剪切，切换目录后粘贴':'已复制，切换目录后粘贴','ok');renderToolbar()}
+function joinPath(dir,name){return dir==='/'?('/'+name):(dir+'/'+name)}
+function baseName(p){var a=p.split('/').filter(Boolean);return a.length?a[a.length-1]:p}
+function doPaste(){
+  var name=baseName(clip.path),to=joinPath(state.path,name);
+  if(to===clip.path){toast('源与目标是同一位置','err');return}
+  var mode=clip.mode;
+  var url=mode==='copy'?'/v1/batch/copy':'/v1/batch/move';
+  api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:clip.path,to:to})})
+    .then(function(){toast('已粘贴','ok');if(mode==='cut')clip=null;renderFiles();renderToolbar()})
+    .catch(function(e){toast(e.message,'err')});
+}
+function deleteOne(p,isdir){
+  openConfirm('删除确认','确定删除 '+p+' ？'+(isdir?'（目录连同其全部内容将被删除）':''),function(){
+    api('/v1/batch/delete',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[{path:p}]})})
+      .then(function(){toast('已删除','ok');renderFiles();renderToolbar()})
+      .catch(function(e){toast(e.message,'err')});
+  });
+}
+function openConfirm(title,msg,onOk){
+  $('#modal-title').textContent=title;
+  $('#modal-body').innerHTML='<p style="font-size:13px;line-height:1.7">'+esc(msg)+'</p>';
+  $('#modal-foot').innerHTML='<button class="btn" onclick="closeModal()">取消</button><button class="btn danger" id="cf-ok">确定</button>';
+  $('#modal-foot').classList.remove('hidden');
+  openModal();
+  $('#cf-ok').onclick=function(){closeModal();onOk()};
+}
+function renameModal(p,name){
+  $('#modal-title').textContent='重命名';
+  $('#modal-body').innerHTML='<input id="rn-input" style="width:100%" value="'+esc(name)+'">';
+  $('#modal-foot').innerHTML='<button class="btn" onclick="closeModal()">取消</button><button class="btn primary" id="rn-ok">确定</button>';
+  $('#modal-foot').classList.remove('hidden');
+  openModal();
+  var inp=$('#rn-input');inp.focus();inp.select();
+  $('#rn-ok').onclick=function(){
+    var nn=inp.value.trim();
+    if(!nn||nn===name){closeModal();return}
+    var to=joinPath(parentPath(p),nn);
+    api('/v1/batch/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:p,to:to})})
+      .then(function(){toast('已重命名','ok');closeModal();renderFiles()})
+      .catch(function(e){toast(e.message,'err')});
+  };
+  inp.onkeydown=function(ev){if(ev.key==='Enter')$('#rn-ok').click()};
+}
+
 function openTerm(){
   var u=$('#t-user').value,pw=$('#t-pass').value,pt=$('#t-port').value;
   var cols=120,rows=32;
@@ -301,6 +405,7 @@ function loadDocker(){
           (running?'<button class="btn" onclick="actContainer(\''+c.id+'\',\'stop\')">停止</button>':'<button class="btn primary" onclick="actContainer(\''+c.id+'\',\'start\')">启动</button>')+
           ' <button class="btn" onclick="actContainer(\''+c.id+'\',\'restart\')">重启</button>'+
           ' <button class="btn" onclick="inspectContainer(\''+c.id+'\')">详情</button>'+
+          ' <button class="btn" onclick="updateContainer(\''+c.id+'\')">升级</button>'+
         '</td>';
       tr.onclick=function(e){if(e.target.closest('button'))return;inspectContainer(c.id)};
       tb.appendChild(tr);
@@ -334,6 +439,14 @@ function actContainer(id,act){
   api('/v1/docker/containers/'+id+'/'+act,{method:'POST'})
     .then(function(){toast(act+' 成功','ok');loadDocker()})
     .catch(function(e){toast(e.message,'err')});
+}
+function updateContainer(id){
+  openConfirm('升级容器','将通过 Watchtower 拉取该容器镜像的最新版本并按原配置重建（CLI 与 compose 部署的容器均适用）。升级期间服务会短暂中断；挂载了卷/目录的数据不受影响，未挂载的容器内数据会丢失。确定继续？',function(){
+    toast('升级中，拉取镜像可能需要几分钟...','');
+    api('/v1/docker/containers/'+id+'/update',{method:'POST'})
+      .then(function(d){toast('升级完成：'+(d&&d.log?d.log:'done'),'ok');loadDocker()})
+      .catch(function(e){toast(e.message,'err')});
+  });
 }
 function inspectContainer(id){
   api('/v1/docker/containers/'+id+'/inspect').then(function(c){
@@ -372,9 +485,12 @@ setInterval(function(){
       var disk=j.data.disk||[];
       if(disk.length){
         var gb=1024*1024*1024;
-        var d=disk[0];
-        for(var i=0;i<disk.length;i++){ if(disk[i].path==='/host'){d=disk[i];break;} }
-        $('#stat-disk').textContent=d.percent.toFixed(0)+'% ('+(d.used/gb).toFixed(0)+'G/'+(d.total/gb).toFixed(0)+'G)';
+        var parts=[];
+        for(var i=0;i<disk.length;i++){
+          var d=disk[i];
+          parts.push(d.path+' '+(d.used/gb).toFixed(0)+'/'+(d.total/gb).toFixed(0)+'G '+d.percent.toFixed(0)+'%');
+        }
+        $('#stat-disk').innerHTML=parts.join('<br>');
       }
       if(j.data.net){
         $('#stat-net').textContent='\u2193'+(j.data.net.rx_kbs||0).toFixed(0)+' \u2191'+(j.data.net.tx_kbs||0).toFixed(0)+' KB/s';
