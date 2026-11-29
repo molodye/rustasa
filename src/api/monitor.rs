@@ -63,10 +63,38 @@ pub fn read_mem() -> (u64, u64) {
 
 pub fn read_disk() -> Vec<DiskInfo> {
     let mut out = Vec::new();
-    for p in ["/", "/host", "/DATA"] {
-        if std::path::Path::new(p).exists() {
-            if let Some(di) = disk_info_for(p) {
-                out.push(di);
+    let mut seen: Vec<String> = Vec::new();
+    let mount_file = if std::path::Path::new("/host/proc/mounts").exists() {
+        "/host/proc/mounts"
+    } else {
+        "/proc/mounts"
+    };
+    let mounts = std::fs::read_to_string(mount_file).unwrap_or_default();
+    for line in mounts.lines() {
+        let mut it = line.split_whitespace();
+        let dev = it.next().unwrap_or("").to_string();
+        let mnt = it.next().unwrap_or("").to_string();
+        if dev.starts_with("/dev/") && !mnt.is_empty() && !seen.contains(&mnt) {
+            let host_mnt = if mnt == "/" {
+                "/host".to_string()
+            } else {
+                format!("/host{}", mnt)
+            };
+            if let Some(di) = disk_info_for(&host_mnt) {
+                out.push(DiskInfo {
+                    path: mnt.clone(),
+                    ..di
+                });
+                seen.push(mnt);
+            }
+        }
+    }
+    if out.is_empty() {
+        for p in ["/host"] {
+            if std::path::Path::new(p).exists() {
+                if let Some(di) = disk_info_for(p) {
+                    out.push(di);
+                }
             }
         }
     }
@@ -119,8 +147,8 @@ fn net_bytes() -> (u64, u64) {
             if let Some(r) = nums.next().and_then(|x| x.parse::<u64>().ok()) {
                 rx += r;
             }
-            // tx is the 9th whitespace-separated field after the colon
-            if let Some(t) = nums.nth(8).and_then(|x| x.parse::<u64>().ok()) {
+            // tx bytes = 9th field after the colon; rx bytes already consumed via next() above
+            if let Some(t) = nums.nth(7).and_then(|x| x.parse::<u64>().ok()) {
                 tx += t;
             }
         }

@@ -91,6 +91,61 @@ pub async fn restart_container(Path(id): Path<String>) -> Json<CasaResult<String
         Json(CasaResult::err(500, "restart failed"))
     }
 }
+
+#[derive(Serialize)]
+pub struct UpdateResult {
+    pub name: String,
+    pub log: String,
+}
+
+/// One-shot upgrade of a single container via Watchtower:
+/// `docker run --rm ... containrrr/watchtower --run-once --cleanup <name>`
+pub async fn update_container(Path(id): Path<String>) -> Json<CasaResult<UpdateResult>> {
+    let name = match std::process::Command::new("docker")
+        .args(["inspect", "--format", "{{.Name}}", &id])
+        .output()
+    {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .trim()
+            .trim_start_matches('/')
+            .to_string(),
+        _ => return Json(CasaResult::err(500, "cannot inspect container")),
+    };
+    if name.is_empty() {
+        return Json(CasaResult::err(500, "container name is empty"));
+    }
+    let name2 = name.clone();
+    let out = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("docker")
+            .args([
+                "run", "--rm",
+                "-v", "/var/run/docker.sock:/var/run/docker.sock",
+                "containrrr/watchtower:latest",
+                "--run-once", "--cleanup", "--include-stopped", &name2,
+            ])
+            .output()
+    })
+    .await;
+    let (ok, all) = match out {
+        Ok(Ok(o)) => (
+            o.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            ),
+        ),
+        Ok(Err(e)) => return Json(CasaResult::err(500, &e.to_string())),
+        Err(e) => return Json(CasaResult::err(500, &e.to_string())),
+    };
+    let lines: Vec<&str> = all.lines().filter(|l| !l.trim().is_empty()).collect();
+    let log = lines.last().copied().unwrap_or("done").to_string();
+    if ok {
+        Json(CasaResult::ok(UpdateResult { name, log }))
+    } else {
+        Json(CasaResult::err(500, &format!("update failed: {}", log)))
+    }
+}
 #[derive(Serialize)]
 pub struct ImageInfo {
     pub id: String,

@@ -108,6 +108,10 @@ pub fn build_router() -> Router {
             "/v1/docker/containers/:id/restart",
             post(crate::api::docker::restart_container),
         )
+        .route(
+            "/v1/docker/containers/:id/update",
+            post(crate::api::docker::update_container),
+        )
         .fallback_service(
             ServeDir::new("ui").append_index_html_on_directories(true),
         )

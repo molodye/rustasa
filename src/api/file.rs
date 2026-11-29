@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use tokio::io::AsyncReadExt;
 use walkdir::WalkDir;
 
-const WRITE_ROOT: &str = "/DATA";
+const WRITE_ROOT: &str = "/host";
 const READ_ROOT: &str = "/host";
 
 fn resolve_path(req: &str, writable: bool) -> Result<PathBuf, String> {
@@ -201,7 +201,7 @@ pub async fn upload(
     Query(q): Query<ListReq>,
     mut multipart: axum::extract::Multipart,
 ) -> Json<CasaResult<String>> {
-    let dir = q.path.unwrap_or_else(|| "/DATA".to_string());
+    let dir = q.path.unwrap_or_else(|| "/".to_string());
     let dir = match resolve_path(&dir, true) {
         Ok(p) => p,
         Err(e) => return Json(CasaResult::err(400, &e)),
