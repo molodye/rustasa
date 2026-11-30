@@ -3,6 +3,7 @@ name: build-docker
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -37,6 +38,7 @@ jobs:
           push: true
           tags: |
             ghcr.io/molodye/rustasa:latest
+            ghcr.io/molodye/rustasa:${{ github.ref_name }}
             ghcr.io/molodye/rustasa:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
