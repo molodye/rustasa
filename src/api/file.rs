@@ -11,22 +11,54 @@ use walkdir::WalkDir;
 const WRITE_ROOT: &str = "/host";
 const READ_ROOT: &str = "/host";
 
+/// Path convention: paths received/returned externally are always unified as "host paths" (e.g. /, /DATA),
+/// and are converted to container paths (prefixed with /host) when actually accessed internally in the container.
+/// Normalize the externally passed-in path: compatible with the legacy /host prefix, and filter out ".." path segments
+/// (per-segment filtering does not corrupt legitimate names containing "..", such as a..b.txt).
+pub fn normalize_host_path(req: &str) -> String {
+    let s = req.trim().to_string();
+    let s = if s == "/host" {
+        "/".to_string()
+    } else if let Some(r) = s.strip_prefix("/host/") {
+        format!("/{}", r)
+    } else if s.starts_with('/') {
+        s
+    } else {
+        format!("/{}", s)
+    };
+    let mut segs: Vec<&str> = Vec::new();
+    for seg in s.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                segs.pop();
+            }
+            x => segs.push(x),
+        }
+    }
+    format!("/{}", segs.join("/"))
+}
+
+/// Container path → host path: /host/DATA -> /DATA, /host -> /
+fn to_host_path(p: &std::path::Path) -> String {
+    normalize_host_path(&p.to_string_lossy())
+}
+
 fn resolve_path(req: &str, writable: bool) -> Result<PathBuf, String> {
     let root = if writable { WRITE_ROOT } else { READ_ROOT };
     let base = PathBuf::from(root);
 
-    let clean = req.replace("..", "");
-    let clean = if clean.starts_with('/') { clean } else { format!("/{}", clean) };
+    let clean = normalize_host_path(req);
 
     let joined = if clean == "/" {
         base.clone()
     } else {
-        base.join(clean.trim_start_matches('/'))
+        base.join(&clean[1..])
     };
 
     match std::fs::canonicalize(&joined) {
         Ok(c) => {
-            let root_c = std::fs::canonicalize(&base).unwrap_or(base);
+            let root_c = std::fs::canonicalize(&base).unwrap_or_else(|_| base);
             if c.starts_with(&root_c) {
                 Ok(c)
             } else {
@@ -97,7 +129,8 @@ pub async fn dir_path(
                     .map(|d| d.as_secs().to_string())
                     .unwrap_or_else(|| "0".to_string());
 
-                let p_str = p.to_string_lossy().to_string();
+                // Externally returned host path (unified handle used by UI for read/write/share/download)
+                let p_str = to_host_path(&p);
                 let shares = state.shares.lock().unwrap();
                 let share = shares.iter().find(|s| s.path == p_str);
                 let ext = serde_json::json!({

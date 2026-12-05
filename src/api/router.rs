@@ -18,6 +18,8 @@ const SHARES_FILE: &str = "/var/lib/rustasa/shares.json";
 pub struct AppState {
     pub shares: Arc<Mutex<Vec<Share>>>,
     pub shares_file: String,
+    /// Container WebUI address map, loaded from /var/lib/rustasa/webui.json
+    pub webui_store: Option<Arc<Mutex<Vec<crate::api::webui::WebUiEntry>>>>,
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize, Debug)]
@@ -32,13 +34,18 @@ impl AppState {
     pub fn new() -> Arc<Self> {
         let mut shares = Vec::new();
         if let Ok(content) = std::fs::read_to_string(SHARES_FILE) {
-            if let Ok(loaded) = serde_json::from_str::<Vec<Share>>(&content) {
+            if let Ok(mut loaded) = serde_json::from_str::<Vec<Share>>(&content) {
+                // Migrate legacy records saved with container paths (/host/DATA) to host paths (/DATA)
+                for s in loaded.iter_mut() {
+                    s.path = crate::api::file::normalize_host_path(&s.path);
+                }
                 shares = loaded;
             }
         }
         Arc::new(AppState {
             shares: Arc::new(Mutex::new(shares)),
             shares_file: SHARES_FILE.to_string(),
+            webui_store: Some(Arc::new(Mutex::new(crate::api::webui::load_list_pub()))),
         })
     }
 }
@@ -92,6 +99,11 @@ pub fn build_router() -> Router {
         .route("/v1/hardware", get(crate::api::monitor::get_hardware))
         .route("/v1/docker/containers", get(crate::api::docker::list_containers))
         .route("/v1/docker/images", get(crate::api::docker::list_images))
+        .route("/v1/webui", get(crate::api::webui::get_webui))
+        .route(
+            "/v1/webui/:container",
+            post(crate::api::webui::save_webui).delete(crate::api::webui::delete_webui),
+        )
         .route(
             "/v1/docker/containers/:id/inspect",
             get(crate::api::docker::inspect_container),

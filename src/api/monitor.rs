@@ -170,22 +170,33 @@ pub fn cpu_percent_measure() -> f64 {
     (busy / dtot as f64) * 100.0
 }
 
-pub async fn get_hardware() -> Json<CasaResult<HardwareInfo>> {
+/// All sampling happens inside spawn_blocking so we never stall the async
+/// runtime; cpu and net samples run concurrently (200ms total, not 400ms).
+async fn sample_hardware() -> HardwareInfo {
+    let cpu_f = tokio::task::spawn_blocking(cpu_percent_measure);
+    let net_f = tokio::task::spawn_blocking(read_net);
     let (mem_total, mem_used) = read_mem();
-    let cpu = cpu_percent_measure();
+    let (cpu, net) = match tokio::join!(cpu_f, net_f) {
+        (Ok(c), Ok(n)) => (c, n),
+        (c, n) => (c.unwrap_or(0.0), n.unwrap_or(NetInfo { rx_kbs: 0.0, tx_kbs: 0.0 })),
+    };
     let mem_percent = if mem_total == 0 {
         0.0
     } else {
         (mem_used as f64 / mem_total as f64) * 100.0
     };
-    Json(CasaResult::ok(HardwareInfo {
+    HardwareInfo {
         cpu_percent: (cpu * 100.0).round() / 100.0,
         mem_total,
         mem_used,
         mem_percent: (mem_percent * 100.0).round() / 100.0,
         disk: read_disk(),
-        net: read_net(),
-    }))
+        net,
+    }
+}
+
+pub async fn get_hardware() -> Json<CasaResult<HardwareInfo>> {
+    Json(CasaResult::ok(sample_hardware().await))
 }
 
 pub async fn ws_monitor(ws: WebSocketUpgrade) -> Response {
@@ -197,17 +208,7 @@ async fn monitor_loop(mut socket: WebSocket) {
     let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
     loop {
         interval.tick().await;
-        let (mt, mu) = read_mem();
-        let cpu = cpu_percent_measure();
-        let mp = if mt == 0 { 0.0 } else { (mu as f64 / mt as f64) * 100.0 };
-        let hw = HardwareInfo {
-            cpu_percent: (cpu * 100.0).round() / 100.0,
-            mem_total: mt,
-            mem_used: mu,
-            mem_percent: (mp * 100.0).round() / 100.0,
-            disk: read_disk(),
-            net: read_net(),
-        };
+        let hw = sample_hardware().await;
         let payload = match serde_json::to_string(&hw) {
             Ok(p) => p,
             Err(_) => continue,

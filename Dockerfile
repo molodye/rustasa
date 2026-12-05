@@ -19,6 +19,14 @@ RUN cargo build --release
 # Stage 2: runtime
 FROM debian:bookworm-slim
 
+# Image metadata: VERSION is injected by CI (github.ref_name, e.g. v0.6) at build time,
+# so `docker inspect ghcr.io/molodye/rustasa:v0.6` shows which release built this image.
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="rustasa" \
+      org.opencontainers.image.description="Lightweight CasaOS-lite NAS UI (single Rust binary)" \
+      org.opencontainers.image.version=${VERSION} \
+      org.opencontainers.image.source="https://github.com/molodye/rustasa"
+
 # policy-rc.d prevents service packages from auto-starting (no init in container).
 RUN echo '#!/bin/sh\nexit 101' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
  && apt-get update \

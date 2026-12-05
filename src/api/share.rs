@@ -1,4 +1,5 @@
 use crate::state::Result as CasaResult;
+use crate::api::file::normalize_host_path;
 use crate::api::router::Share;
 use crate::service::shares::{reload_dav, reload_samba, write_dav_config, write_samba_config};
 use axum::{
@@ -43,7 +44,7 @@ pub async fn create_share(
     State(state): State<Arc<crate::api::router::AppState>>,
     Json(body): Json<CreateShareReq>,
 ) -> Json<CasaResult<ShareResp>> {
-    let path = body.path.unwrap_or_default();
+    let path = normalize_host_path(&body.path.unwrap_or_default());
     let name = body
         .name
         .clone()
@@ -53,10 +54,12 @@ pub async fn create_share(
                 .unwrap_or("share")
                 .to_string()
         });
-    if path.is_empty() {
+    if path.is_empty() || path == "/" {
         return Json(CasaResult::err(400, "path required"));
     }
-    if !std::path::Path::new(&path).exists() {
+    // smbd/apache2 run in the same container as rustasa: verify with the container path (prefixed with /host)
+    let container_path = format!("/host{}", path);
+    if !std::path::Path::new(&container_path).exists() {
         return Json(CasaResult::err(400, "path does not exist"));
     }
 
@@ -121,5 +124,17 @@ pub async fn delete_share(
 }
 
 pub async fn get_status() -> Json<CasaResult<serde_json::Value>> {
-    Json(CasaResult::ok(serde_json::json!({"need_init": "false"})))
+    // Real service status: smbd and apache2 are expected to be running in-container.
+    let check = |name: &str| -> bool {
+        std::process::Command::new("pgrep")
+            .args(["-x", name])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    };
+    Json(CasaResult::ok(serde_json::json!({
+        "smbd_running": check("smbd"),
+        "apache_running": check("apache2"),
+        "need_init": false,
+    })))
 }

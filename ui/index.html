@@ -58,6 +58,8 @@ tr:hover{background:var(--panel2)}
 .term-login{display:flex;flex-direction:column;gap:14px;max-width:420px;margin:0 auto;padding-top:8vh}
 .term-login label{font-size:13px;color:var(--muted);margin-bottom:6px;display:block}
 .row-dots{opacity:0;transition:.15s;cursor:pointer;padding:2px 10px;color:var(--muted);border-radius:6px;display:inline-block;line-height:1.2;font-size:16px;user-select:none}
+.app-link{cursor:pointer;border-bottom:1px dashed transparent}
+.app-link:hover{color:var(--accent);border-bottom-color:var(--accent)}
 tr:hover .row-dots{opacity:1}
 .row-dots:hover{background:var(--panel2);color:var(--fg)}
 #row-menu{position:fixed;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:200;display:none;min-width:130px;overflow:hidden}
@@ -171,10 +173,10 @@ function fmtSize(b){
 }
 function fileType(n,d){return d?'目录':(n.split('.').pop()||'文件')}
 
-function row(name,isdir,path,noMenu){
+function row(name,isdir,path,noMenu,size){
   var tr=document.createElement('tr');
   tr.innerHTML='<td><span class="name-cell">'+(isdir?'&#128193; ':'&#128196; ')+esc(name)+'</span></td>'+
-    '<td>'+(isdir?'&#8212;':fmtSize(0))+'</td><td>'+fileType(name,isdir)+'</td>'+
+    '<td>'+(isdir?'&#8212;':fmtSize(size||0))+'</td><td>'+fileType(name,isdir)+'</td>'+
     '<td style="text-align:right">'+(noMenu?'':'<span class="row-dots" title="操作">&#8942;</span>')+'</td>';
   tr.onclick=function(e){
     if(isdir){state.path=path;state.sel.clear();renderFiles();renderToolbar();}
@@ -197,7 +199,7 @@ function renderFiles(){
     $('#breadcrumb').textContent=state.path;
     if(state.path!=='/'){tb.appendChild(row('..',true,parentPath(state.path),true));}
     d.content.forEach(function(it){
-      var r=row(it.name,it.isdir,it.path);
+      var r=row(it.name,it.isdir,it.path,false,it.size);
       if(it.extensions&&it.extensions.share&&it.extensions.share.shared){
         r.classList.add('row-shared');
         r.querySelector('.name-cell').insertAdjacentHTML('beforeend','<span class="share-badge">共享</span>');
@@ -393,19 +395,21 @@ function openTerm(){
 
 function loadDocker(){
   var tb=$('#docker-list');tb.innerHTML='<tr><td colspan=4 class="muted">加载中...</td></tr>';
-  api('/v1/docker/containers').then(function(d){
+  loadWebuiMap().then(function(){return api('/v1/docker/containers')}).then(function(d){
     tb.innerHTML='';
     if(!d.length){tb.innerHTML='<tr><td colspan=4 class="muted">暂无容器</td></tr>';return}
     d.forEach(function(c){
       var tr=document.createElement('tr');
       var running=c.state==='running';
-      tr.innerHTML='<td>&#128051; '+esc(c.name)+'</td><td class="muted">'+esc(c.image)+'</td>'+
+      tr.innerHTML='<td><span class="app-link" onclick="clickContainerName(\''+esc(c.name)+'\');event.stopPropagation()" title="打开 WebUI（未配置则先设置地址）">&#128051; '+esc(c.name)+(webuiCache[c.name]?' <span class="share-badge">WebUI</span>':'')+'</span>'+
+        '<span class="row-dots" style="opacity:1;font-size:13px;padding:2px 6px" title="编辑 WebUI 地址" onclick="editWebui(\''+esc(c.name)+'\');event.stopPropagation()">⚙</span></td><td class="muted">'+esc(c.image)+'</td>'+
         '<td><span style="color:'+(running?'var(--ok)':'var(--muted)')+'">'+esc(c.status)+'</span></td>'+
         '<td>'+
           (running?'<button class="btn" onclick="actContainer(\''+c.id+'\',\'stop\')">停止</button>':'<button class="btn primary" onclick="actContainer(\''+c.id+'\',\'start\')">启动</button>')+
           ' <button class="btn" onclick="actContainer(\''+c.id+'\',\'restart\')">重启</button>'+
           ' <button class="btn" onclick="inspectContainer(\''+c.id+'\')">详情</button>'+
           ' <button class="btn" onclick="updateContainer(\''+c.id+'\')">升级</button>'+
+          ' <button class="btn" onclick="clickContainerName(\''+esc(c.name)+'\')">打开</button>'+
         '</td>';
       tr.onclick=function(e){if(e.target.closest('button'))return;inspectContainer(c.id)};
       tb.appendChild(tr);
@@ -435,6 +439,64 @@ function loadImages(){
   });
 }
 
+// 容器 WebUI 导航：地址由用户在弹窗里自行配置（持久化到服务端 /var/lib/rustasa/webui.json）。
+// 点击容器图标：已配置 → 探测内网(1.5s)通则走内网，否则走域名；未配置 → 弹出地址编辑窗。
+var webuiCache={};
+function loadWebuiMap(){
+  return api('/v1/webui').then(function(list){
+    webuiCache={};
+    (list||[]).forEach(function(e){ if(e.container)webuiCache[e.container]=e; });
+    return webuiCache;
+  }).catch(function(){ webuiCache=webuiCache||{}; return webuiCache; });
+}
+function ping(url,ms){
+  return new Promise(function(res){
+    var ctl=new AbortController();
+    var t=setTimeout(function(){try{ctl.abort()}catch(e){}res(false)},ms);
+    fetch(url,{mode:'no-cors',signal:ctl.signal})
+      .then(function(){clearTimeout(t);res(true)})
+      .catch(function(){clearTimeout(t);res(false)});
+  });
+}
+function clickContainerName(name){
+  var m=webuiCache[name];
+  if(!m||(!m.lan&&!m.wan)){editWebui(name);return}
+  // 已配置：同步先开空标签（避免被弹窗拦截），探测完再指向真实地址
+  var tab=window.open('about:blank','_blank');
+  var done=false;
+  var go=function(url){
+    if(done)return;done=true;
+    try{if(tab)tab.location.href=url;else window.open(url,'_blank')}
+    catch(e){window.open(url,'_blank')}
+  };
+  if(!m.lan){go(m.wan);return}
+  ping(m.lan,1500).then(function(ok){go(ok?m.lan:m.wan)});
+}
+function editWebui(name){
+  var m=webuiCache[name]||{lan:'',wan:''};
+  $('#modal-title').textContent='WebUI 地址 · '+name;
+  $('#modal-body').innerHTML=
+    '<label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">内网地址（局域网优先使用，可留空）</label>'+
+    '<input id="wu-lan" style="width:100%;margin-bottom:12px" placeholder="http://192.168.1.100:8080" value="'+esc(m.lan||'')+'">'+
+    '<label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">域名地址（内网不通时使用，可留空）</label>'+
+    '<input id="wu-wan" style="width:100%" placeholder="https://qb.example.org" value="'+esc(m.wan||'')+'">'+
+    '<p style="font-size:12px;color:var(--muted);margin-top:10px">两个都留空并保存 = 清除该容器的跳转配置。配置保存在 rustasa 数据卷里，重启不丢。</p>';
+  $('#modal-foot').innerHTML='<button class="btn" onclick="closeModal()">取消</button><button class="btn primary" id="wu-ok">保存</button>';
+  $('#modal-foot').classList.remove('hidden');
+  openModal();
+  $('#wu-ok').onclick=function(){
+    var lan=$('#wu-lan').value.trim(), wan=$('#wu-wan').value.trim();
+    api('/v1/webui/'+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lan:lan,wan:wan})})
+      .then(function(e){
+        webuiCache[name]=e;
+        if(!e.lan&&!e.wan)delete webuiCache[name];
+        closeModal();
+        toast(e.lan||e.wan?'WebUI 地址已保存':'已清除 '+name+' 的 WebUI 配置','ok');
+        loadDocker();
+      })
+      .catch(function(err){toast(err.message,'err')});
+  };
+}
 function actContainer(id,act){
   api('/v1/docker/containers/'+id+'/'+act,{method:'POST'})
     .then(function(){toast(act+' 成功','ok');loadDocker()})

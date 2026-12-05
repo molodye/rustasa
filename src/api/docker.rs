@@ -179,7 +179,11 @@ pub async fn list_images() -> Json<CasaResult<Vec<ImageInfo>>> {
                     let id = v["ID"].as_str().unwrap_or_default().to_string();
                     let size = v["Size"].as_str().unwrap_or_default().to_string();
                     let refstr = if tag.is_empty() { repo.clone() } else { format!("{}:{}", repo, tag) };
-                    let used = used_set.contains(&refstr);
+                    // fallback: a container created from a bare image name ("nginx") vs image row "nginx:latest"
+                    let used = used_set.contains(&refstr)
+                        || (!repo.is_empty() && used_set.iter().any(|u| {
+                            u == &repo || u.strip_prefix(&format!("{}:", repo)).is_some()
+                        }));
                     list.push(ImageInfo { id, repo, tag, size, used });
                 }
             }
