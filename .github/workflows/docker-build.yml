@@ -36,6 +36,8 @@ jobs:
           context: .
           platforms: linux/arm64,linux/amd64
           push: true
+          build-args: |
+            VERSION=${{ github.ref_name }}
           tags: |
             ghcr.io/molodye/rustasa:latest
             ghcr.io/molodye/rustasa:${{ github.ref_name }}
