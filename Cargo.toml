@@ -30,6 +30,8 @@ libc = "0.2"
 # filesystem
 walkdir = "2"
 sanitize-filename = "0.5"
+# folder -> zip download (pure rust deflate, no system deps)
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
 
 [profile.release]
 opt-level = "s"

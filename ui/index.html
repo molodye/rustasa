@@ -5,82 +5,159 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Rustasa</title>
 <style>
-:root{--bg:#0f1115;--panel:#1a1d24;--panel2:#22262f;--border:#2e333d;--fg:#e6e8eb;--muted:#8b93a3;--accent:#4f8cff;--ok:#37d67a;--warn:#f0b429;--err:#f06a6a;}
+:root{
+  --bg:#0e1013;--panel:#161920;--panel2:#1e222b;--panel3:#262b36;--border:#2c323e;
+  --fg:#e8eaf0;--muted:#8b93a3;--accent:#5b9dff;--accent2:#7c6cff;--ok:#3ddc84;--warn:#f0b429;--err:#f0636f;
+  --radius:12px;--shadow:0 8px 28px rgba(0,0,0,.45);
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC",sans-serif;background:var(--bg);color:var(--fg);height:100vh;display:flex;overflow:hidden}
-#sidebar{width:200px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
-#logo{padding:18px 16px;font-size:18px;font-weight:700;border-bottom:1px solid var(--border)}
+body{font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Material Icons",sans-serif;background:var(--bg);color:var(--fg);height:100vh;display:flex;overflow:hidden}
+#sidebar{width:212px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+#logo{padding:20px 18px;font-size:19px;font-weight:700;letter-spacing:.3px;border-bottom:1px solid var(--border)}
 #logo span{color:var(--accent)}
-#nav{flex:1;padding:10px 8px;display:flex;flex-direction:column;gap:4px}
-.nav-item{padding:11px 14px;border-radius:8px;cursor:pointer;font-size:14px;color:var(--muted);transition:.15s}
+#nav{flex:1;padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+.nav-item{padding:12px 14px;border-radius:10px;cursor:pointer;font-size:14px;color:var(--muted);transition:.15s;display:flex;align-items:center;gap:10px}
 .nav-item:hover{background:var(--panel2);color:var(--fg)}
-.nav-item.active{background:var(--accent);color:#fff}
+.nav-item.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 4px 14px rgba(91,157,255,.35)}
 #stats{border-top:1px solid var(--border);padding:14px 16px;font-size:12px;color:var(--muted)}
 #stats .row{display:flex;justify-content:space-between;margin-bottom:6px}
 #main{flex:1;display:flex;flex-direction:column;overflow:hidden}
-#topbar{height:52px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:12px;background:var(--panel)}
+#topbar{height:54px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:12px;background:var(--panel)}
 #breadcrumb{flex:1;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#breadcrumb .crumb{cursor:pointer}
+#breadcrumb .crumb:hover{color:var(--accent)}
 #toolbar{display:flex;gap:8px}
-#content{flex:1;overflow:auto;padding:16px}
-.btn{padding:7px 14px;border-radius:7px;border:1px solid var(--border);background:var(--panel2);color:var(--fg);cursor:pointer;font-size:13px;transition:.15s}
-.btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#content{flex:1;overflow:auto;padding:18px 20px}
+.btn{padding:8px 15px;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--fg);cursor:pointer;font-size:13px;transition:.15s}
+.btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
 .btn.danger{background:transparent;border-color:var(--err);color:var(--err)}
-input,select{background:var(--panel2);border:1px solid var(--border);color:var(--fg);border-radius:7px;padding:8px 12px;font-size:13px;outline:none}
+input,select{background:var(--panel2);border:1px solid var(--border);color:var(--fg);border-radius:9px;padding:9px 12px;font-size:13px;outline:none}
 input:focus,select:focus{border-color:var(--accent)}
 .view{display:none}
 .view.active{display:block}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--border)}
-th{color:var(--muted);font-weight:600;font-size:12px}
-tr{cursor:pointer}
-tr:hover{background:var(--panel2)}
-.row-shared td{background:rgba(240,180,41,.06)}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+tbody tr{cursor:pointer;transition:background .12s}
+tbody tr:hover{background:var(--panel2)}
+.row-shared td{background:rgba(240,180,41,.05)}
 .share-badge{display:inline-block;margin-left:8px;color:var(--warn);font-size:11px;border:1px solid var(--warn);border-radius:4px;padding:0 5px}
-#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:50;backdrop-filter:blur(3px)}
 #modal.show{display:flex}
-#modal-box{background:var(--panel);border:1px solid var(--border);border-radius:12px;width:520px;max-width:92vw;max-height:82vh;overflow:auto}
-#modal-head{padding:16px 20px;border-bottom:1px solid var(--border);font-weight:600;display:flex;justify-content:space-between}
+#modal-box{background:var(--panel);border:1px solid var(--border);border-radius:14px;width:560px;max-width:93vw;max-height:84vh;overflow:auto;box-shadow:var(--shadow)}
+#modal-head{padding:16px 20px;border-bottom:1px solid var(--border);font-weight:600;display:flex;justify-content:space-between;align-items:center}
 #modal-body{padding:20px}
-#modal-body textarea{width:100%;height:320px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--fg);padding:12px;font-family:monospace;font-size:12px;resize:vertical}
-#modal-body pre{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:monospace;font-size:12px;overflow:auto;max-height:420px}
 #modal-foot{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
 .hidden{display:none!important}
 #toast{position:fixed;bottom:20px;right:20px;z-index:100;display:flex;flex-direction:column;gap:8px}
-.toast{background:var(--panel2);border:1px solid var(--border);border-left:3px solid var(--accent);padding:12px 16px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.toast{background:var(--panel2);border:1px solid var(--border);border-left:3px solid var(--accent);padding:12px 16px;border-radius:10px;font-size:13px;box-shadow:var(--shadow);animation:slidein .18s ease}
+@keyframes slidein{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 .toast.ok{border-left-color:var(--ok)}.toast.err{border-left-color:var(--err)}
 .container-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 .container-header h2{font-size:16px}
 .muted{color:var(--muted)}
-.spacer{flex:1}
 #term-out{width:100%;height:100%;background:#000;color:#ddd;font-family:monospace;font-size:13px;padding:12px;overflow:auto;white-space:pre-wrap;outline:none;cursor:text}
-.term-wrap{background:#000;border-radius:8px;overflow:hidden;height:calc(100vh - 120px)}
+.term-wrap{background:#000;border-radius:12px;overflow:hidden;height:calc(100vh - 120px)}
 .term-login{display:flex;flex-direction:column;gap:14px;max-width:420px;margin:0 auto;padding-top:8vh}
 .term-login label{font-size:13px;color:var(--muted);margin-bottom:6px;display:block}
 .row-dots{opacity:0;transition:.15s;cursor:pointer;padding:2px 10px;color:var(--muted);border-radius:6px;display:inline-block;line-height:1.2;font-size:16px;user-select:none}
-.app-link{cursor:pointer;border-bottom:1px dashed transparent}
-.app-link:hover{color:var(--accent);border-bottom-color:var(--accent)}
 tr:hover .row-dots{opacity:1}
-.row-dots:hover{background:var(--panel2);color:var(--fg)}
-#row-menu{position:fixed;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:200;display:none;min-width:130px;overflow:hidden}
+.row-dots:hover{background:var(--panel3);color:var(--fg)}
+#row-menu{position:fixed;background:var(--panel);border:1px solid var(--border);border-radius:11px;box-shadow:var(--shadow);z-index:200;display:none;min-width:140px;overflow:hidden}
 #row-menu.show{display:block}
-#row-menu div{padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap}
+#row-menu div{padding:9px 16px;font-size:13px;cursor:pointer;white-space:nowrap}
 #row-menu div:hover{background:var(--panel2)}
 #row-menu div.danger{color:var(--err)}
+/* SVG 图标 */
+.ico{width:1em;height:1em;fill:currentColor;vertical-align:-0.125em}
+/* 文件磁贴类型色 */
+.tile .t-ico{font-size:34px;line-height:1.15;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center}
+.tile.dir .t-ico{color:var(--accent)}
+.tile.img .t-ico{color:#5ec9a7}
+.tile.video .t-ico{color:#c792ea}
+.tile.audio .t-ico{color:#f0a35e}
+.tile.zip .t-ico{color:#e0b45e}
+.tile.code .t-ico{color:#6fb3f0}
+.tile.doc .t-ico{color:#a9b7d0}
+/* 磁贴层次：文件夹略深底+accent 边框 */
+.tile.dir{background:linear-gradient(180deg,rgba(91,157,255,.10),rgba(91,157,255,.03));border-color:rgba(91,157,255,.35)}
+.tile.dir:hover{border-color:var(--accent)}
+/* >95% 脉冲警示 */
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.bar>i.crit{background:var(--err)!important;animation:pulse 1.2s ease-in-out infinite}
+.m-val.crit{color:var(--err)}
+/* 文件磁贴 */
+#file-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px}
+.tile{position:relative;background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:16px 10px 12px;text-align:center;cursor:pointer;transition:.15s;user-select:none}
+.tile:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.tile .t-name{margin-top:8px;font-size:12.5px;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.tile .t-dots{position:absolute;top:6px;right:8px;opacity:0;transition:.15s;cursor:pointer;color:var(--muted);padding:2px 5px;border-radius:6px;font-size:15px}
+.tile:hover .t-dots{opacity:1}
+.tile .t-dots:hover{background:var(--panel3);color:var(--fg)}
+.tile.shared{border-color:rgba(240,180,41,.5)}
+.tile .t-badge{position:absolute;top:8px;left:8px;color:var(--warn);font-size:10.5px;border:1px solid var(--warn);border-radius:4px;padding:0 4px}
+.tile.selected{border-color:var(--accent);box-shadow:0 0 0 2px rgba(91,157,255,.35)}
+/* 硬盘卡片 */
+#disk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-bottom:26px}
+.disk-card{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+.disk-card .d-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.disk-card .d-ico{font-size:26px}
+.disk-card .d-mount{font-weight:600;font-size:14px}
+.disk-tag{font-size:10.5px;border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:2px}
+.disk-tag.sys{color:var(--accent2);border:1px solid var(--accent2)}
+.disk-tag.data{color:var(--ok);border:1px solid var(--ok)}
+.bar{height:8px;background:var(--panel3);border-radius:6px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s}
+.bar>i.warn{background:linear-gradient(90deg,var(--warn),var(--err))}
+.disk-card .d-rows{margin-top:10px;font-size:12px;color:var(--muted);line-height:1.9}
+.disk-card .d-rows b{color:var(--fg);font-weight:600}
+/* 监控卡 */
+#mon-cards{display:flex;gap:14px;margin-bottom:26px;flex-wrap:wrap}
+.mon-card{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;min-width:190px;flex:1;cursor:pointer;transition:.15s}
+.mon-card:hover{border-color:var(--accent)}
+.mon-card .m-head{display:flex;align-items:center;gap:10px}
+.mon-card .m-ico{font-size:24px}
+.mon-card .m-title{font-size:13px;color:var(--muted)}
+.mon-card .m-val{font-size:22px;font-weight:700;margin:8px 0 10px}
+.mon-card .m-sub{font-size:12px;color:var(--muted);margin-top:8px}
+.bar.big{height:10px}
+#proc-panel{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;margin-bottom:26px}
+#proc-panel table{font-size:13px}
+#proc-panel td,#proc-panel th{padding:7px 10px}
+/* 详情表格（类 Excel） */
+.detail-table{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.detail-table td{padding:9px 14px;border-bottom:1px solid var(--border);cursor:default}
+.detail-table td.k{width:170px;color:var(--muted);background:var(--panel2);font-weight:600}
+.detail-table tr:last-child td{border-bottom:none}
+.app-link{cursor:pointer;border-bottom:1px dashed transparent}
+.app-link:hover{color:var(--accent);border-bottom-color:var(--accent)}
 </style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v5h5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2" fill="var(--bg)"/><path d="M5 19l5-6 4 4 3-3 2 3" fill="none" stroke="var(--bg)" stroke-width="2"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3v-4z"/></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18.5" r="2.5"/><circle cx="17.5" cy="16.5" r="2.5"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><path d="M4 3h16a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M11 3v4m2-4v4m-2 2v4m2-2v4m-2 2v4m2-2v4" stroke="var(--bg)" stroke-width="1.6" fill="none"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 6L2 12l6 6M16 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M8 12h8M8 16h6" stroke="var(--bg)" stroke-width="2" fill="none"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="var(--bg)"/><path d="M12 3a9 9 0 0 1 9 9h-4a5 5 0 0 0-5-5V3z" fill="var(--bg)" opacity=".5"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke="currentColor" stroke-width="2" fill="none"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8" fill="none" stroke="var(--bg)" stroke-width="1.6"/></symbol>
+</svg>
 <div id="sidebar">
   <div id="logo">Rusta<span>sa</span></div>
   <div id="nav">
-    <div class="nav-item active" data-view="files">&#128193; 文件</div>
-    <div class="nav-item" data-view="terminal">&#128421; 终端</div>
-    <div class="nav-item" data-view="docker">&#128051; Docker</div>
+    <div class="nav-item active" data-view="files"><svg class="ico"><use href="#i-folder"/></svg> 文件</div>
+    <div class="nav-item" data-view="terminal"><svg class="ico"><use href="#i-code"/></svg> 终端</div>
+    <div class="nav-item" data-view="docker"><svg class="ico"><use href="#i-box"/></svg> Docker</div>
   </div>
   <div id="stats">
     <div class="row"><span>CPU</span><span id="stat-cpu">-</span></div>
     <div class="row"><span>内存</span><span id="stat-mem">-</span></div>
-    <div class="row"><span>存储</span><span id="stat-disk">-</span></div>
     <div class="row"><span>网速</span><span id="stat-net">-</span></div>
   </div>
 </div>
@@ -92,10 +169,33 @@ tr:hover .row-dots{opacity:1}
   <div id="content">
     <div class="view active" id="view-files">
       <div class="container-header"><span class="muted" id="file-count"></span></div>
-      <table>
-        <thead><tr><th>名称</th><th>大小</th><th>类型</th><th style="width:70px"></th></tr></thead>
-        <tbody id="file-list"></tbody>
-      </table>
+      <div id="file-grid"></div>
+      <div id="disk-zone">
+        <div class="container-header" style="margin-top:28px"><h2><svg class="ico" style="color:var(--ok)"><use href="#i-disk"/></svg> 存储</h2><span class="muted" style="font-size:12px">挂载几个显示几个</span></div>
+        <div id="disk-cards"></div>
+      </div>
+      <div class="container-header" style="margin-top:28px"><h2><svg class="ico" style="color:var(--accent)"><use href="#i-chip"/></svg> 资源监控</h2><span class="muted" style="font-size:12px">3 秒自动刷新 · 点击卡片展开进程</span></div>
+      <div id="mon-cards">
+        <div class="mon-card" id="card-cpu" onclick="toggleProcs('cpu')">
+          <div class="m-head"><span class="m-ico" style="color:var(--accent)"><svg class="ico" style="font-size:24px"><use href="#i-chip"/></svg></span><span class="m-title">CPU</span></div>
+          <div class="m-val" id="mc-cpu">-</div>
+          <div class="bar big"><i id="bar-cpu" style="width:0%"></i></div>
+          <div class="m-sub" id="mc-cpu-temp">温度 --</div>
+        </div>
+        <div class="mon-card" id="card-ram" onclick="toggleProcs('ram')">
+          <div class="m-head"><span class="m-ico" style="color:var(--accent2)"><svg class="ico" style="font-size:24px"><use href="#i-box"/></svg></span><span class="m-title">内存</span></div>
+          <div class="m-val" id="mc-ram">-</div>
+          <div class="bar big"><i id="bar-ram" style="width:0%"></i></div>
+          <div class="m-sub" id="mc-ram-total">总容量 --</div>
+        </div>
+      </div>
+      <div id="proc-panel" class="hidden">
+        <div class="container-header"><h3 id="proc-title" style="font-size:14px">进程</h3><span class="btn" onclick="toggleProcs(null)" style="padding:4px 10px;font-size:12px">收起</span></div>
+        <table>
+          <thead><tr><th>PID</th><th>进程名</th><th id="proc-col">CPU %</th></tr></thead>
+          <tbody id="proc-list"></tbody>
+        </table>
+      </div>
     </div>
     <div class="view" id="view-terminal">
       <div class="term-login hidden" id="term-login">
@@ -138,6 +238,7 @@ tr:hover .row-dots{opacity:1}
 var state={path:'/',sel:new Set()};
 var wsTerm=null;
 var clip=null;
+var procMode=null; // null|'cpu'|'ram'
 
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -154,7 +255,7 @@ document.querySelectorAll('.nav-item').forEach(function(el){
     document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active')});
     $('#view-'+el.dataset.view).classList.add('active');
     $('#toolbar').innerHTML='';
-    if(el.dataset.view==='files')renderFiles();
+    if(el.dataset.view==='files'){renderFiles();renderToolbar();}
     if(el.dataset.view==='docker'){loadDocker();loadImages();}
   };
 });
@@ -171,42 +272,82 @@ function fmtSize(b){
   if(b>=1e3)return (b/1e3).toFixed(1)+'K';
   return b+'B';
 }
-function fileType(n,d){return d?'目录':(n.split('.').pop()||'文件')}
 
-function row(name,isdir,path,noMenu,size){
-  var tr=document.createElement('tr');
-  tr.innerHTML='<td><span class="name-cell">'+(isdir?'&#128193; ':'&#128196; ')+esc(name)+'</span></td>'+
-    '<td>'+(isdir?'&#8212;':fmtSize(size||0))+'</td><td>'+fileType(name,isdir)+'</td>'+
-    '<td style="text-align:right">'+(noMenu?'':'<span class="row-dots" title="操作">&#8942;</span>')+'</td>';
-  tr.onclick=function(e){
+/* ============ 文件：磁贴网格 ============ */
+// 扩展名 → 图标/类别映射（未命中的走通用 file 图标）
+function ftypeOf(name){
+  var ext=(name.split('.').pop()||'').toLowerCase();
+  if(['jpg','jpeg','png','gif','webp','bmp','svg','ico','heic'].indexOf(ext)>=0)return['img','图片'];
+  if(['mp4','mkv','avi','mov','webm','flv','ts'].indexOf(ext)>=0)return['video','视频'];
+  if(['mp3','flac','wav','aac','ogg','m4a'].indexOf(ext)>=0)return['audio','音频'];
+  if(['zip','rar','7z','tar','gz','bz2','xz','iso'].indexOf(ext)>=0)return['zip','压缩包'];
+  if(['js','ts','py','sh','rs','go','c','cpp','h','java','html','css','json','yml','yaml','toml','conf','lua'].indexOf(ext)>=0)return['code','代码'];
+  if(['doc','docx','pdf','txt','md','xls','xlsx','ppt','pptx','csv','log'].indexOf(ext)>=0)return['doc','文档'];
+  return['file','文件'];
+}
+function icoSvg(id,cls){
+  return '<svg class="ico '+(cls||'')+'" aria-hidden="true"><use href="#'+id+'"/></svg>';
+}
+function tile(name,isdir,path,noMenu,shared){
+  var t=document.createElement('div');
+  var cls='tile'+(isdir?' dir':'')+(shared?' shared':'');
+  var icon,typeTip;
+  if(isdir){icon=icoSvg('i-folder');typeTip='文件夹';}
+  else{
+    var ft=ftypeOf(name);
+    cls+=' '+ft[0];
+    icon=icoSvg('i-'+ft[0]);
+    typeTip=ft[1];
+  }
+  t.className=cls;
+  t.title=name+'（'+typeTip+'）';
+  t.innerHTML='<span class="t-ico">'+icon+'</span>'+
+    '<div class="t-name">'+esc(name)+'</div>'+
+    (shared?'<span class="t-badge">共享</span>':'')+
+    (noMenu?'':'<span class="t-dots" title="操作">&#8942;</span>');
+  t.onclick=function(){
     if(isdir){state.path=path;state.sel.clear();renderFiles();renderToolbar();}
     else{
       if(state.sel.has(path))state.sel.delete(path);else state.sel.add(path);
-      tr.classList.toggle('selected',state.sel.has(path));
+      t.classList.toggle('selected',state.sel.has(path));
       renderToolbar();
     }
   };
-  var dots=tr.querySelector('.row-dots');
+  var dots=t.querySelector('.t-dots');
   if(dots)dots.onclick=function(e){e.stopPropagation();openRowMenu(e,path,isdir,name)};
-  return tr;
+  return t;
 }
 
 function parentPath(p){if(p==='/'||!p)return'/';var i=p.lastIndexOf('/');return i<=0?'/':p.slice(0,i);}
+function renderCrumb(){
+  var bc=$('#breadcrumb');bc.innerHTML='';
+  var parts=state.path.split('/').filter(Boolean);
+  var mk=function(label,path){
+    var s=document.createElement('span');s.className='crumb';s.textContent=label;
+    s.onclick=function(){state.path=path;state.sel.clear();renderFiles();renderToolbar()};
+    bc.appendChild(s);
+  };
+  mk('/', '/');
+  var acc='';
+  parts.forEach(function(p){
+    acc+='/'+p;
+    bc.insertAdjacentHTML('beforeend',' <span class="muted">/</span> ');
+    mk(p, acc);
+  });
+}
 function renderFiles(){
-  var tb=$('#file-list');tb.innerHTML='';
-  api('/v1/file?path='+encodeURIComponent(state.path)+'&index=1&size=500').then(function(d){
+  var g=$('#file-grid');g.innerHTML='<div class="muted" style="grid-column:1/-1">加载中...</div>';
+  renderCrumb();
+  api('/v1/file?path='+encodeURIComponent(state.path)+'&index=1&size=1000').then(function(d){
     $('#file-count').textContent=d.total+' 项';
-    $('#breadcrumb').textContent=state.path;
-    if(state.path!=='/'){tb.appendChild(row('..',true,parentPath(state.path),true));}
+    g.innerHTML='';
+    if(state.path!=='/'){g.appendChild(tile('..',true,parentPath(state.path),true,false));}
     d.content.forEach(function(it){
-      var r=row(it.name,it.isdir,it.path,false,it.size);
-      if(it.extensions&&it.extensions.share&&it.extensions.share.shared){
-        r.classList.add('row-shared');
-        r.querySelector('.name-cell').insertAdjacentHTML('beforeend','<span class="share-badge">共享</span>');
-      }
-      tb.appendChild(r);
+      var shared=it.extensions&&it.extensions.share&&it.extensions.share.shared;
+      g.appendChild(tile(it.name,it.isdir,it.path,false,shared));
     });
-  }).catch(function(){});
+    if(!d.content.length&&state.path==='/'){g.innerHTML='<div class="muted">（空）</div>'}
+  }).catch(function(e){g.innerHTML='<div class="muted">加载失败：'+esc(e.message)+'</div>'});
 }
 
 function renderToolbar(){
@@ -287,7 +428,7 @@ document.addEventListener('click',function(){$('#row-menu').classList.remove('sh
 
 function openRowMenu(e,path,isdir,name){
   var m=$('#row-menu');m.innerHTML='';
-  if(!isdir)m.appendChild(mi('下载',false,function(){downloadFile(path)}));
+  m.appendChild(mi(isdir?'下载 zip':'下载',false,function(){downloadFile(path,isdir)}));
   m.appendChild(mi('拷贝路径',false,function(){copyText(path)}));
   m.appendChild(mi('重命名',false,function(){renameModal(path,name)}));
   m.appendChild(mi('剪切',false,function(){setClip('cut',path)}));
@@ -295,7 +436,7 @@ function openRowMenu(e,path,isdir,name){
   if(isdir)m.appendChild(mi('共享',false,function(){createShare(path)}));
   m.appendChild(mi('删除',true,function(){deleteOne(path,isdir)}));
   m.classList.add('show');
-  var mw=m.offsetWidth||140,mh=m.offsetHeight||220;
+  var mw=m.offsetWidth||150,mh=m.offsetHeight||240;
   var x=e.clientX,y=e.clientY;
   if(x+mw>window.innerWidth-8)x=window.innerWidth-mw-8;
   if(y+mh>window.innerHeight-8)y=window.innerHeight-mh-8;
@@ -307,11 +448,14 @@ function mi(label,danger,fn){
   d.onclick=function(ev){ev.stopPropagation();fn()};
   return d;
 }
-function downloadFile(p){window.open('/v1/file/download?path='+encodeURIComponent(p),'_blank')}
+function downloadFile(p,isdir){
+  // 文件夹走 zip（后端自动识别目录打包），文件直下
+  window.open('/v1/file/download?path='+encodeURIComponent(p),'_blank');
+}
 function copyText(t){
   if(navigator.clipboard&&window.isSecureContext){
-    navigator.clipboard.writeText(t).then(function(){toast('路径已复制','ok')}).catch(function(){fallbackCopy(t);toast('路径已复制','ok')});
-  }else{fallbackCopy(t);toast('路径已复制','ok')}
+    navigator.clipboard.writeText(t).then(function(){toast('路径已复制：'+t,'ok')}).catch(function(){fallbackCopy(t);toast('路径已复制：'+t,'ok')});
+  }else{fallbackCopy(t);toast('路径已复制：'+t,'ok')}
 }
 function fallbackCopy(t){
   var ta=document.createElement('textarea');ta.value=t;
@@ -393,6 +537,7 @@ function openTerm(){
   wrap.onclick=function(){out.focus()};
 }
 
+/* ============ Docker ============ */
 function loadDocker(){
   var tb=$('#docker-list');tb.innerHTML='<tr><td colspan=4 class="muted">加载中...</td></tr>';
   loadWebuiMap().then(function(){return api('/v1/docker/containers')}).then(function(d){
@@ -401,14 +546,14 @@ function loadDocker(){
     d.forEach(function(c){
       var tr=document.createElement('tr');
       var running=c.state==='running';
-      tr.innerHTML='<td><span class="app-link" onclick="clickContainerName(\''+esc(c.name)+'\');event.stopPropagation()" title="打开 WebUI（未配置则先设置地址）">&#128051; '+esc(c.name)+(webuiCache[c.name]?' <span class="share-badge">WebUI</span>':'')+'</span>'+
+      tr.innerHTML='<td><span class="app-link" onclick="clickContainerName(\''+esc(c.name)+'\');event.stopPropagation()" title="打开 WebUI（未配置则先设置地址）"><svg class="ico" style="font-size:16px;color:var(--accent)"><use href="#i-box"/></svg> '+esc(c.name)+(webuiCache[c.name]?' <span class="share-badge">WebUI</span>':'')+'</span>'+
         '<span class="row-dots" style="opacity:1;font-size:13px;padding:2px 6px" title="编辑 WebUI 地址" onclick="editWebui(\''+esc(c.name)+'\');event.stopPropagation()">⚙</span></td><td class="muted">'+esc(c.image)+'</td>'+
         '<td><span style="color:'+(running?'var(--ok)':'var(--muted)')+'">'+esc(c.status)+'</span></td>'+
         '<td>'+
           (running?'<button class="btn" onclick="actContainer(\''+c.id+'\',\'stop\')">停止</button>':'<button class="btn primary" onclick="actContainer(\''+c.id+'\',\'start\')">启动</button>')+
           ' <button class="btn" onclick="actContainer(\''+c.id+'\',\'restart\')">重启</button>'+
           ' <button class="btn" onclick="inspectContainer(\''+c.id+'\')">详情</button>'+
-          ' <button class="btn" onclick="updateContainer(\''+c.id+'\')">升级</button>'+
+          ' <button class="btn" onclick="updateContainer(\''+c.id+'\',\''+esc(c.name)+'\')">升级</button>'+
           ' <button class="btn" onclick="clickContainerName(\''+esc(c.name)+'\')">打开</button>'+
         '</td>';
       tr.onclick=function(e){if(e.target.closest('button'))return;inspectContainer(c.id)};
@@ -439,8 +584,7 @@ function loadImages(){
   });
 }
 
-// 容器 WebUI 导航：地址由用户在弹窗里自行配置（持久化到服务端 /var/lib/rustasa/webui.json）。
-// 点击容器图标：已配置 → 探测内网(1.5s)通则走内网，否则走域名；未配置 → 弹出地址编辑窗。
+/* 容器 WebUI 导航：地址由用户在弹窗里自行配置（持久化到服务端）。 */
 var webuiCache={};
 function loadWebuiMap(){
   return api('/v1/webui').then(function(list){
@@ -461,7 +605,6 @@ function ping(url,ms){
 function clickContainerName(name){
   var m=webuiCache[name];
   if(!m||(!m.lan&&!m.wan)){editWebui(name);return}
-  // 已配置：同步先开空标签（避免被弹窗拦截），探测完再指向真实地址
   var tab=window.open('about:blank','_blank');
   var done=false;
   var go=function(url){
@@ -502,64 +645,149 @@ function actContainer(id,act){
     .then(function(){toast(act+' 成功','ok');loadDocker()})
     .catch(function(e){toast(e.message,'err')});
 }
-function updateContainer(id){
-  openConfirm('升级容器','将通过 Watchtower 拉取该容器镜像的最新版本并按原配置重建（CLI 与 compose 部署的容器均适用）。升级期间服务会短暂中断；挂载了卷/目录的数据不受影响，未挂载的容器内数据会丢失。确定继续？',function(){
-    toast('升级中，拉取镜像可能需要几分钟...','');
+function updateContainer(id, cname){
+  // 自升级（rustasa 升级 rustasa 自己）专属提示：升级时本容器会被杀掉，页面连接必然断开
+  var isSelf = cname && /^(rustasa)/i.test(cname);
+  var msg = isSelf
+    ? '这是 rustasa 自身。将通过 Watchtower 拉取最新镜像并重建本容器：升级过程中【页面会失去连接】并在容器重建时自动断开，属正常现象——等待约 10 秒后刷新页面即可使用新版本。若新版本无法启动，可在 T4 上把运行命令中的版本标签换回旧版（如 :v0.6）即可回滚。确定继续？'
+    : '将通过 Watchtower 拉取该容器镜像的最新版本并按原配置重建（CLI 与 compose 部署的容器均适用）。升级期间服务会短暂中断；挂载了卷/目录的数据不受影响，未挂载的容器内数据会丢失。确定继续？';
+  openConfirm(isSelf?'升级 rustasa 自身':'升级容器', msg, function(){
+    toast(isSelf?'正在升级 rustasa 自身，页面即将断开，请稍候约 10 秒后刷新...':'升级中，拉取镜像可能需要几分钟...','');
     api('/v1/docker/containers/'+id+'/update',{method:'POST'})
       .then(function(d){toast('升级完成：'+(d&&d.log?d.log:'done'),'ok');loadDocker()})
-      .catch(function(e){toast(e.message,'err')});
+      .catch(function(e){toast(isSelf?'连接已断开（升级进行中），请约 10 秒后刷新页面':e.message,'err')});
   });
+}
+
+/* 容器详情：类 Excel 表格 */
+function detRow(k,v){
+  return '<tr><td class="k">'+k+'</td><td>'+v+'</td></tr>';
 }
 function inspectContainer(id){
   api('/v1/docker/containers/'+id+'/inspect').then(function(c){
-    var cfg=c.Config||{};
-    var hostc=c.HostConfig||{};
-    var s='';
-    s+='# '+cfg.Hostname+'\n';
-    s+='docker run \\\n';
-    s+='  --name '+((c.Name||'').replace(/^\//,'')||cfg.Hostname)+' \\\n';
-    if(cfg.Image)s+='  '+cfg.Image+' \\\n';
-    if(hostc.RestartPolicy&&hostc.RestartPolicy.Name)s+='  --restart '+hostc.RestartPolicy.Name+' \\\n';
-    if(c.NetworkSettings&&c.NetworkSettings.Networks)Object.keys(c.NetworkSettings.Networks).forEach(function(n){
-      var v=c.NetworkSettings.Networks[n];
-      if(v&&v.IPAddress)s+='  --network '+n+' \\\n';
+    var cfg=c.Config||{}, hostc=c.HostConfig||{}, net=c.NetworkSettings||{};
+    var name=(c.Name||'').replace(/^\//,'');
+    var s='<table class="detail-table">';
+    s+=detRow('名称',esc(name||cfg.Hostname||'-'));
+    s+=detRow('镜像',esc(cfg.Image||'-'));
+    s+=detRow('状态',esc(c.State?c.State.Status:'-'));
+    // 网络模式 + IP
+    var netMode='bridge', ip='-';
+    if(hostc.NetworkMode&&hostc.NetworkMode!=='default')netMode=esc(hostc.NetworkMode);
+    if(net.Networks)Object.keys(net.Networks).forEach(function(n){
+      var v=net.Networks[n];
+      if(v&&v.IPAddress){if(!hostc.NetworkMode||hostc.NetworkMode==='default')netMode=esc(n);ip=esc(v.IPAddress)}
     });
-    if(hostc.Binds)hostc.Binds.forEach(function(b){s+='  -v '+b+' \\\n'});
+    if(netMode==='host'){ip='（与宿主机相同）'}
+    s+=detRow('网络模式',netMode);
+    s+=detRow('IP 地址',ip);
+    // 端口映射（外部→内部，含协议）
+    var ports=[];
     if(hostc.PortBindings)Object.keys(hostc.PortBindings).forEach(function(k){
       var v=hostc.PortBindings[k];
-      if(v&&v[0]&&v[0].HostPort)s+='  -p '+v[0].HostPort+':'+k+' \\\n';
+      if(v&&v[0]&&v[0].HostPort){
+        var proto=k.indexOf('/')>=0?k.split('/')[1]:'tcp';
+        ports.push('外部 '+v[0].HostPort+' → 内部 '+k+' ('+proto+')');
+      }
     });
-    if(cfg.Env)cfg.Env.forEach(function(e){s+='  -e '+e+' \\\n'});
-    s+='  '+cfg.Image;
-    $('#modal-title').textContent=c.Name||'容器详情';
-    $('#modal-body').innerHTML='<pre>'+esc(s)+'</pre>';
+    s+=detRow('端口映射',ports.length?ports.join('<br>'):'<span class="muted">无显式映射</span>');
+    // 卷映射
+    var binds=[];
+    if(hostc.Binds)binds=hostc.Binds.map(function(b){return esc(b)});
+    s+=detRow('文件夹映射',binds.length?binds.join('<br>'):'<span class="muted">无</span>');
+    s+=detRow('重启策略',esc((hostc.RestartPolicy&&hostc.RestartPolicy.Name)||'no'));
+    s+=detRow('创建时间',esc((c.Created||'-').replace('T',' ').slice(0,19)));
+    if(c.Platform)s+=detRow('平台',esc(c.Platform));
+    var cmd=(cfg.Cmd||[]).join(' ');
+    if(cmd)s+=detRow('启动命令',esc(cmd));
+    var entry=(cfg.Entrypoint||[]).join(' ');
+    if(entry)s+=detRow('入口',esc(entry));
+    var envN=(cfg.Env||[]).length;
+    s+=detRow('环境变量',envN?envN+' 项':'<span class="muted">无</span>');
+    s+='</table>';
+    // 端口映射命令行提示
+    if(ports.length){
+      s+='<p style="font-size:12px;color:var(--muted);margin-top:10px">如需修改外部端口：重建容器时用 <code style="color:var(--accent)">-p 新端口:内部端口</code> 即可（内部端口固定，外部端口可自定义）。</p>';
+    }
+    $('#modal-title').textContent=name||'容器详情';
+    $('#modal-body').innerHTML=s;
     $('#modal-foot').classList.add('hidden');
     openModal();
   }).catch(function(e){toast(e.message,'err')});
 }
 
-renderFiles();renderToolbar();
-setInterval(function(){
-  fetch('/v1/hardware').then(function(r){return r.json()}).then(function(j){
-    if(j.success===200){
-      $('#stat-cpu').textContent=(j.data.cpu_percent||0).toFixed(0)+'%';
-      $('#stat-mem').textContent=((j.data.mem_used||0)/1024).toFixed(0)+'M';
-      var disk=j.data.disk||[];
-      if(disk.length){
-        var gb=1024*1024*1024;
-        var parts=[];
-        for(var i=0;i<disk.length;i++){
-          var d=disk[i];
-          parts.push(d.path+' '+(d.used/gb).toFixed(0)+'/'+(d.total/gb).toFixed(0)+'G '+d.percent.toFixed(0)+'%');
-        }
-        $('#stat-disk').innerHTML=parts.join('<br>');
-      }
-      if(j.data.net){
-        $('#stat-net').textContent='\u2193'+(j.data.net.rx_kbs||0).toFixed(0)+' \u2191'+(j.data.net.tx_kbs||0).toFixed(0)+' KB/s';
-      }
-    }
+/* ============ 存储 + 监控 ============ */
+function renderDisks(disk){
+  var host=document.getElementById('disk-cards');
+  if(!host||!disk)return;
+  var gb=1024*1024*1024;
+  host.innerHTML='';
+  disk.forEach(function(d){
+    var isSys=d.path==='/';
+    var pct=Math.min(100,d.percent||0);
+    var card=document.createElement('div');card.className='disk-card';
+    card.innerHTML=
+      '<div class="d-head"><span class="d-ico" style="color:'+(isSys?'var(--accent2)':'var(--ok)')+'"><svg class="ico" style="font-size:26px"><use href="#i-disk"/></svg></span>'+
+      '<span class="d-mount">'+esc(d.path)+'<span class="disk-tag '+(isSys?'sys':'data')+'">'+(isSys?'系统盘':'数据盘')+'</span></span></div>'+
+      '<div class="bar"><i class="'+(pct>95?'crit':(pct>85?'warn':''))+'" style="width:'+pct+'%"></i></div>'+
+      '<div class="d-rows">'+
+      '已用 <b>'+(d.used/gb).toFixed(1)+' GB</b>（'+pct.toFixed(1)+'%）<br>'+
+      '剩余 <b>'+(d.free/gb).toFixed(1)+' GB</b>（'+(100-pct).toFixed(1)+'%）<br>'+
+      '总容量 <b>'+(d.total/gb).toFixed(1)+' GB</b>'+
+      '</div>';
+    host.appendChild(card);
+  });
+}
+function toggleProcs(mode){
+  var p=$('#proc-panel');
+  if(!mode||procMode===mode){procMode=null;p.classList.add('hidden');return}
+  procMode=mode;
+  p.classList.remove('hidden');
+  $('#proc-col').textContent=mode==='cpu'?'CPU %':'RAM (MB)';
+  $('#proc-title').textContent=mode==='cpu'?'CPU 占用 Top 进程':'内存占用 Top 进程';
+  refreshProcs();
+}
+function refreshProcs(){
+  if(!procMode)return;
+  api('/v1/processes?sort='+procMode+'&limit=10').then(function(list){
+    var tb=$('#proc-list');tb.innerHTML='';
+    (list||[]).forEach(function(p){
+      var tr=document.createElement('tr');
+      tr.style.cursor='default';
+      tr.innerHTML='<td class="muted">'+p.pid+'</td><td>'+esc(p.name)+'</td>'+
+        '<td>'+(procMode==='cpu'?p.cpu_percent.toFixed(1)+'%':p.ram_mb.toFixed(1)+' MB')+'</td>';
+      tb.appendChild(tr);
+    });
   }).catch(function(){});
-},5000);
+}
+var monTick=0;
+function refreshHw(){
+  monTick++;
+  fetch('/v1/hardware').then(function(r){return r.json()}).then(function(j){
+    if(j.success!==200)return;
+    var d=j.data;
+    // 侧栏
+    $('#stat-cpu').textContent=(d.cpu_percent||0).toFixed(0)+'%';
+    $('#stat-mem').textContent=((d.mem_used||0)/1024).toFixed(0)+'M';
+    if(d.net)$('#stat-net').textContent='\u2193'+(d.net.rx_kbs||0).toFixed(0)+' \u2191'+(d.net.tx_kbs||0).toFixed(0)+' KB/s';
+    // 监控卡
+    var cpuV=d.cpu_percent||0, ramV=d.mem_percent||0;
+    var mc=$('#mc-cpu');mc.textContent=cpuV.toFixed(1)+'%';
+    mc.classList.toggle('crit',cpuV>95);
+    var bc=$('#bar-cpu');bc.style.width=Math.min(100,cpuV)+'%';bc.classList.toggle('crit',cpuV>95);
+    $('#mc-cpu-temp').textContent='温度 '+(d.cpu_temp!=null?d.cpu_temp.toFixed(1)+'°C':'--');
+    var mr=$('#mc-ram');mr.textContent=((d.mem_used||0)/1048576).toFixed(2)+' GB';
+    mr.classList.toggle('crit',ramV>95);
+    var br=$('#bar-ram');br.style.width=Math.min(100,ramV)+'%';br.classList.toggle('crit',ramV>95);
+    $('#mc-ram-total').textContent='总容量 '+((d.mem_total||0)/1048576).toFixed(1)+' GB';
+    renderDisks(d.disk);
+    if(procMode&&monTick%2===0)refreshProcs();
+  }).catch(function(){});
+}
+
+renderFiles();renderToolbar();
+refreshHw();
+setInterval(refreshHw,3000);
 </script>
 </body>
 </html>

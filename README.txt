@@ -13,9 +13,15 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
 --------------------------------------------------------------------------------
 1. 浏览所有文件
    - 文件浏览器以 /host 为根，可读宿主全盘所有文件。
-   - 支持：进入/返回目录、文本在线查看、新建文件夹、上传、下载、
-     复制、移动、删除、重命名。
+   - 磁贴网格视图（类 Windows 文件夹），右上角常驻：上传 / 新建。
+   - 支持：进入/返回目录、新建文件夹、上传、下载（文件夹自动打包 zip）、
+     复制、剪切、粘贴、移动、删除、重命名；每项右上角 ⋮ 菜单。
    - 写操作（复制/粘贴/编辑/删除/上传/新建）可在全盘进行（宿主机根目录以可写方式挂载到 /host）。
+
+2. 存储卡片
+   - 文件页下方按物理挂载点逐盘展示，挂载几个显示几个。
+   - 明确区分"系统盘 / 数据盘"（徽标标识）。
+   - 进度条显示已用占比，并显示已用/剩余/总容量（GB）与各自百分比。
 
 2. 文件共享（SMB + WebDAV）
    - 在 WebUI 中勾选某个文件夹，即产生“共享”角标。
@@ -32,7 +38,10 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
    - 密码通过环境变量传递，不会出现在进程列表。
 
 4. CPU / 内存监控
-   - 侧边栏每 5 秒刷新一次 CPU 使用率与内存占用。
+   - CPU / RAM 各一张卡片，渐变进度条实时显示占用，3 秒自动刷新。
+   - CPU 卡显示温度（自动探测 hwmon / thermal zone）；RAM 卡显示总容量。
+   - 点击卡片下拉展开 Top10 进程占用（CPU 模式按百分比、RAM 模式按 MB），
+     后端直接读取 /proc 聚合（不依赖 htop），仅在展开时拉取，最省资源。
 
 5. Docker 容器面板
    - 列出宿主机所有容器（带图标）。
@@ -42,9 +51,18 @@ Rustasa 只保留 CasaOS 里最常用的几项功能，去掉了应用商店、�
      compose 部署的容器均适用（按原配置重建，compose 管理标签保留）。注意：
      升级期间该容器服务短暂中断；挂载了卷/目录的数据不受影响，未挂载的
      容器内数据会丢失（升级前有确认弹窗提示）。
-   - 点击容器查看其配置（由 docker inspect 推导的等效 docker run 命令）。
+   - 点击容器查看其配置：类 Excel 表格（网络模式 / IP / 端口映射（外部→内部+协议）/
+     文件夹映射 / 重启策略 / 创建时间等），并提示可用 -p 新端口:内部端口 自定义
+     外部端口（内部端口固定，外部端口可自定义以避开占用）。
 
-6. Docker 镜像列表
+6. 容器 WebUI 导航
+   - 点击容器名或"打开"按钮：已配置地址则智能跳转——先探测内网地址(1.5s)，
+     通则走内网，不通自动回落域名；未配置则弹出地址编辑窗。
+   - 弹窗可分别配置"内网地址"与"域名地址"（都可留空；双空保存=清除配置）。
+   - 名字旁显示 WebUI 徽标标识已配置容器；没有 WebUI 的容器不配置即可。
+   - 配置持久化到 /var/lib/rustasa/webui.json，容器重启不丢。
+
+7. Docker 镜像列表
    - 列出本机所有已下载的 Docker 镜像。
    - 标注每个镜像是“使用中(used)”还是“未使用(unused)”。
 
@@ -99,7 +117,15 @@ docker run 命令：
     -v /:/host \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v rustasa-data:/var/lib/rustasa \
-    ghcr.io/molodye/rustasa:latest
+    -p 8084:8084 \
+    -p 8081:8081 \
+    -p 445:445 \
+    ghcr.io/molodye/rustasa:v0.7
+
+端口映射说明：
+  内部端口固定（WebUI 8084 / WebDAV 8081 / SMB 445），外部端口可自定义——
+  例如宿主 8084 被占用时改成 -p 50001:8084，之后访问 http://IP:50001 即可。
+  SMB 端口(445)一般不建议修改（Windows/macOS 客户端默认连 445）。
 
 参数说明：
   --privileged          需要 root 权限管理 smbd / apache2 / docker 及访问宿主文件。
@@ -109,7 +135,12 @@ docker run 命令：
   -v /var/run/docker.sock:/var/run/docker.sock
                         让容器内的 docker CLI 能管理宿主机容器/镜像。
   -v rustasa-data:/var/lib/rustasa
-                        持久化共享记录（shares.json），容器重建后共享不丢。
+                        持久化共享记录（shares.json）与容器 WebUI 地址（webui.json），
+                        容器重建后不丢。
+
+版本镜像：
+  ghcr.io/molodye/rustasa:<版本>（如 v0.7）。docker inspect 元数据含版本号
+  （org.opencontainers.image.version）。回滚 = 运行命令中把 tag 换成旧版本号。
 
 端口：
   WebUI / API       8084
@@ -125,7 +156,8 @@ docker run 命令：
 仓库内置 .github/workflows/docker-build.yml，push 到 main 分支会自动用
 GitHub Actions 构建 linux/arm64 与 linux/amd64 双架构镜像，并推送到
 ghcr.io/molodye/rustasa:latest（首次推送后需在 GitHub Packages 设置中改为
-Public）。也可在本机使用仓库内 Dockerfile 手动构建：
+Public）。打 v* 标签（如 v0.7）会额外产出对应版本镜像。
+也可在本机使用仓库内 Dockerfile 手动构建：
   docker build -t rustasa:latest .
 
 八、文件/目录结构
@@ -134,11 +166,12 @@ src/
   main.rs          启动入口，监听 0.0.0.0:8084
   state.rs         CasaOS 兼容响应 { success, message, data }
   api/
-    router.rs      路由 + 应用状态(共享列表)
-    file.rs        文件浏览/编辑/上传/下载/复制/移动/删除/新建
+    router.rs      路由 + 应用状态(共享列表 / WebUI 地址表)
+    file.rs        文件浏览/编辑/上传/下载(含文件夹 zip)/复制/移动/删除/新建
     share.rs       SMB + WebDAV 共享管理
+    webui.rs       容器 WebUI 地址映射(持久化 webui.json)
     ssh.rs         SSH 终端(系统 ssh + pty + WebSocket)
-    monitor.rs     CPU / 内存采集
+    monitor.rs     CPU/RAM/温度/磁盘采集 + 进程级占用聚合
     docker.rs      Docker 容器与镜像面板(docker CLI)
   service/
     shares.rs      smb.casa.conf / dav.conf 配置生成与重载

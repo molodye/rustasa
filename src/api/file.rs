@@ -4,6 +4,7 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::PathBuf;
 use tokio::io::AsyncReadExt;
 use walkdir::WalkDir;
@@ -218,6 +219,26 @@ pub async fn download(Query(q): Query<ListReq>) -> axum::response::Response {
         Err(_) => return axum::response::Response::builder()
             .status(400).body(axum::body::Body::from("bad path")).unwrap(),
     };
+    // Directory → zip the whole tree. zip 0.6's ZipWriter requires Write+Seek, so a
+    // fully streaming channel approach isn't possible; instead we buffer into memory
+    // with a hard cap (1 GB) to avoid OOM on huge directories.
+    if path.is_dir() {
+        let fname = path.file_name().map(|n| format!("{}.zip", n.to_string_lossy()))
+            .unwrap_or_else(|| "folder.zip".to_string());
+        let cap: u64 = 1024 * 1024 * 1024; // 1 GB compressed-output cap
+        return match tokio::task::spawn_blocking(move || zip_dir(&path, cap)).await {
+            Ok(Ok(bytes)) => axum::response::Response::builder()
+                .status(200)
+                .header("Content-Type", "application/zip")
+                .header("Content-Disposition", format!("attachment; filename=\"{}\"", fname.replace('"', "")))
+                .body(axum::body::Body::from(bytes))
+                .unwrap(),
+            Ok(Err(e)) => axum::response::Response::builder()
+                .status(500).body(axum::body::Body::from(e)).unwrap(),
+            Err(e) => axum::response::Response::builder()
+                .status(500).body(axum::body::Body::from(e.to_string())).unwrap(),
+        };
+    }
     match tokio::fs::File::open(&path).await {
         Ok(f) => {
             let stream = tokio_util::io::ReaderStream::new(f);
@@ -228,6 +249,55 @@ pub async fn download(Query(q): Query<ListReq>) -> axum::response::Response {
         Err(e) => axum::response::Response::builder()
             .status(500).body(axum::body::Body::from(e.to_string())).unwrap(),
     }
+}
+
+/// Zip a directory tree into a memory buffer (spawn_blocking context).
+/// `cap` limits total bytes written (compressed). Exceeding it aborts with an
+/// error message instead of risking OOM on huge directories.
+fn zip_dir(dir: &PathBuf, cap: u64) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    let mut buf: Vec<u8> = Vec::with_capacity(1024 * 1024);
+    {
+        let mut w = zip::ZipWriter::new(&mut buf);
+        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let base = dir.parent().unwrap_or(dir).to_path_buf();
+        let it = WalkDir::new(dir).follow_links(false);
+        for entry in it {
+            if buf.len() as u64 > cap {
+                return Err("folder too large to zip (>1GB compressed). Please download subfolders or single files.".into());
+            }
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            let rel = entry.path().strip_prefix(&base).unwrap_or(entry.path());
+            let rels = rel.to_string_lossy().replace('\\', "/");
+            if rels.is_empty() || rels == "/" {
+                continue;
+            }
+            if entry.file_type().is_dir() {
+                if w.add_directory(&rels, opts).is_err() {
+                    continue;
+                }
+            } else {
+                let mut f = match std::fs::File::open(entry.path()) {
+                    Ok(f) => f,
+                    Err(_) => continue,
+                };
+                if w.start_file(&rels, opts).is_err() {
+                    continue;
+                }
+                if std::io::copy(&mut f, &mut w).is_err() {
+                    continue;
+                }
+            }
+        }
+        if w.finish().is_err() {
+            return Err("zip failed".into());
+        }
+    }
+    Ok(buf)
 }
 
 pub async fn upload(

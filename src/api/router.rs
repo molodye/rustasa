@@ -97,6 +97,7 @@ pub fn build_router() -> Router {
         .route("/v1/sys/ssh-login", post(crate::api::ssh::ssh_login))
         .route("/v1/sys/wsssh", get(crate::api::ssh::ws_ssh))
         .route("/v1/hardware", get(crate::api::monitor::get_hardware))
+        .route("/v1/processes", get(crate::api::monitor::get_processes))
         .route("/v1/docker/containers", get(crate::api::docker::list_containers))
         .route("/v1/docker/images", get(crate::api::docker::list_images))
         .route("/v1/webui", get(crate::api::webui::get_webui))
