@@ -252,19 +252,21 @@ pub async fn download(Query(q): Query<ListReq>) -> axum::response::Response {
 }
 
 /// Zip a directory tree into a memory buffer (spawn_blocking context).
-/// `cap` limits total bytes written (compressed). Exceeding it aborts with an
-/// error message instead of risking OOM on huge directories.
+/// `cap` limits total file bytes fed into the archive (uncompressed input).
+/// Deflate output is always <= input, so this cap conservatively prevents
+/// OOM on huge directories. Exceeding it aborts with an error message.
 fn zip_dir(dir: &PathBuf, cap: u64) -> Result<Vec<u8>, String> {
     use std::io::Write;
     let mut buf: Vec<u8> = Vec::with_capacity(1024 * 1024);
+    let mut written: u64 = 0;
     {
-        let mut w = zip::ZipWriter::new(&mut buf);
-        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default()
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+        let opts = zip::write::FileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         let base = dir.parent().unwrap_or(dir).to_path_buf();
         let it = WalkDir::new(dir).follow_links(false);
         for entry in it {
-            if buf.len() as u64 > cap {
+            if written > cap {
                 return Err("folder too large to zip (>1GB compressed). Please download subfolders or single files.".into());
             }
             let entry = match entry {
@@ -288,8 +290,9 @@ fn zip_dir(dir: &PathBuf, cap: u64) -> Result<Vec<u8>, String> {
                 if w.start_file(&rels, opts).is_err() {
                     continue;
                 }
-                if std::io::copy(&mut f, &mut w).is_err() {
-                    continue;
+                match std::io::copy(&mut f, &mut w) {
+                    Ok(n) => written += n,
+                    Err(_) => continue,
                 }
             }
         }

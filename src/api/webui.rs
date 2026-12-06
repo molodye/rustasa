@@ -1,7 +1,7 @@
 use crate::state::Result as CasaResult;
 use axum::{extract::{Path, State}, Json};
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 const WEBUI_FILE: &str = "/var/lib/rustasa/webui.json";
 

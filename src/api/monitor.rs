@@ -319,7 +319,7 @@ pub fn read_processes(sort_by_ram: bool, limit: usize) -> Vec<ProcInfo> {
     }
 
     // previous snapshot: { "ts": f64, "procs": { "pid": ticks } }
-    #[derive(Deserialize)]
+    #[derive(Deserialize, Serialize)]
     struct Snap {
         ts: f64,
         procs: HashMap<String, u64>,
