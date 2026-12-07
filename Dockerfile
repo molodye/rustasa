@@ -14,6 +14,9 @@ RUN mkdir -p src && echo "" > src/lib.rs && echo "" > src/main.rs \
 
 # compile real source
 COPY src ./src
+# bake the git tag (e.g. v0.8) into the binary for the About panel
+ARG VERSION=dev
+ENV RUSTASA_VERSION=${VERSION}
 RUN cargo build --release
 
 # Stage 2: runtime
