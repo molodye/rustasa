@@ -15,13 +15,23 @@ body{font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Material Icons",
 #sidebar{width:212px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
 #logo{padding:20px 18px;font-size:19px;font-weight:700;letter-spacing:.3px;border-bottom:1px solid var(--border)}
 #logo span{color:var(--accent)}
-#nav{flex:1;padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+#nav{padding:12px 10px;display:flex;flex-direction:column;gap:4px}
 .nav-item{padding:12px 14px;border-radius:10px;cursor:pointer;font-size:14px;color:var(--muted);transition:.15s;display:flex;align-items:center;gap:10px}
 .nav-item:hover{background:var(--panel2);color:var(--fg)}
 .nav-item.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 4px 14px rgba(91,157,255,.35)}
-#stats{border-top:1px solid var(--border);padding:14px 16px;font-size:12px;color:var(--muted)}
-#stats .row{display:flex;justify-content:space-between;margin-bottom:6px}
-#main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+/* 左侧边栏：磁盘区 */
+#disk-side{flex:1;border-top:1px solid var(--border);padding:12px 14px 10px;overflow:auto;min-height:0}
+.side-title{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.disk-row{margin-bottom:12px}
+.disk-row .dr-head{display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:4px}
+.disk-row .dr-ico{display:inline-flex;width:14px;flex-shrink:0}
+.dr-mount{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;min-width:0}
+.dr-tag{font-size:9.5px;padding:0 4px;border-radius:3px;flex-shrink:0;line-height:1.5}
+.dr-tag.sys{color:var(--accent2);border:1px solid var(--accent2)}
+.dr-tag.data{color:var(--ok);border:1px solid var(--ok)}
+.dr-sub{font-size:10.5px;color:var(--muted);margin-top:3px}
+.disk-empty{font-size:11.5px;color:var(--muted)}
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
 #topbar{height:54px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:12px;background:var(--panel)}
 #breadcrumb{flex:1;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #breadcrumb .crumb{cursor:pointer}
@@ -32,6 +42,7 @@ body{font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Material Icons",
 .btn:hover{border-color:var(--accent);transform:translateY(-1px)}
 .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
 .btn.danger{background:transparent;border-color:var(--err);color:var(--err)}
+.btn.danger:hover{background:rgba(240,99,111,.08);border-color:var(--err)}
 input,select{background:var(--panel2);border:1px solid var(--border);color:var(--fg);border-radius:9px;padding:9px 12px;font-size:13px;outline:none}
 input:focus,select:focus{border-color:var(--accent)}
 .view{display:none}
@@ -69,10 +80,28 @@ tr:hover .row-dots{opacity:1}
 #row-menu div{padding:9px 16px;font-size:13px;cursor:pointer;white-space:nowrap}
 #row-menu div:hover{background:var(--panel2)}
 #row-menu div.danger{color:var(--err)}
+/* 右侧边栏：常驻资源监控 */
+#rightbar{width:250px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:auto;flex-shrink:0}
+.mini{padding:14px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:.15s;flex-shrink:0}
+.mini:hover{background:var(--panel2)}
+.mini.open{background:var(--panel2)}
+.mini .mh{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.mini .mh .mi{display:inline-flex;width:15px;flex-shrink:0}
+.mini .mh .mv-sub{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.mini .mv{font-size:21px;font-weight:700;margin:7px 0 8px;font-variant-numeric:tabular-nums}
+.mini .mv.crit{color:var(--err)}
+.mini .msub{font-size:11px;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums}
+#proc-mini,#if-mini{border-bottom:1px solid var(--border);padding:10px 14px 12px;flex-shrink:0}
+#proc-mini table,#if-mini table{width:100%;font-size:12px}
+#proc-mini th,#if-mini th{padding:4px 4px;font-size:10.5px}
+#proc-mini td,#if-mini td{padding:5px 4px;border-bottom:1px solid var(--border);cursor:default}
+#proc-mini tr:last-child td,#if-mini tr:last-child td{border-bottom:none}
+.if-name{font-weight:600;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.down{color:var(--accent)}.up{color:var(--ok)}
 /* SVG 图标 */
 .ico{width:1em;height:1em;fill:currentColor;vertical-align:-0.125em}
 /* 文件磁贴类型色 */
-.tile .t-ico{font-size:34px;line-height:1.15;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center}
+.tile .t-ico{font-size:40px;line-height:1.15;width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center}
 .tile.dir .t-ico{color:var(--accent)}
 .tile.img .t-ico{color:#5ec9a7}
 .tile.video .t-ico{color:#c792ea}
@@ -86,45 +115,21 @@ tr:hover .row-dots{opacity:1}
 /* >95% 脉冲警示 */
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
 .bar>i.crit{background:var(--err)!important;animation:pulse 1.2s ease-in-out infinite}
-.m-val.crit{color:var(--err)}
-/* 文件磁贴 */
-#file-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px}
-.tile{position:relative;background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:16px 10px 12px;text-align:center;cursor:pointer;transition:.15s;user-select:none}
+/* 文件磁贴（紧凑比例：图标加大、间距收紧） */
+#file-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.tile{position:relative;background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:14px 8px 10px;text-align:center;cursor:pointer;transition:.15s;user-select:none}
 .tile:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.35)}
-.tile .t-name{margin-top:8px;font-size:12.5px;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
-.tile .t-dots{position:absolute;top:6px;right:8px;opacity:0;transition:.15s;cursor:pointer;color:var(--muted);padding:2px 5px;border-radius:6px;font-size:15px}
+.tile .t-name{margin-top:6px;font-size:12px;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.tile .t-dots{position:absolute;top:5px;right:7px;opacity:0;transition:.15s;cursor:pointer;color:var(--muted);padding:2px 5px;border-radius:6px;font-size:15px}
 .tile:hover .t-dots{opacity:1}
 .tile .t-dots:hover{background:var(--panel3);color:var(--fg)}
 .tile.shared{border-color:rgba(240,180,41,.5)}
-.tile .t-badge{position:absolute;top:8px;left:8px;color:var(--warn);font-size:10.5px;border:1px solid var(--warn);border-radius:4px;padding:0 4px}
+.tile .t-badge{position:absolute;top:7px;left:7px;color:var(--warn);font-size:10px;border:1px solid var(--warn);border-radius:4px;padding:0 4px}
 .tile.selected{border-color:var(--accent);box-shadow:0 0 0 2px rgba(91,157,255,.35)}
-/* 硬盘卡片 */
-#disk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-bottom:26px}
-.disk-card{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
-.disk-card .d-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.disk-card .d-ico{font-size:26px}
-.disk-card .d-mount{font-weight:600;font-size:14px}
-.disk-tag{font-size:10.5px;border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:2px}
-.disk-tag.sys{color:var(--accent2);border:1px solid var(--accent2)}
-.disk-tag.data{color:var(--ok);border:1px solid var(--ok)}
 .bar{height:8px;background:var(--panel3);border-radius:6px;overflow:hidden}
 .bar>i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s}
 .bar>i.warn{background:linear-gradient(90deg,var(--warn),var(--err))}
-.disk-card .d-rows{margin-top:10px;font-size:12px;color:var(--muted);line-height:1.9}
-.disk-card .d-rows b{color:var(--fg);font-weight:600}
-/* 监控卡 */
-#mon-cards{display:flex;gap:14px;margin-bottom:26px;flex-wrap:wrap}
-.mon-card{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;min-width:190px;flex:1;cursor:pointer;transition:.15s}
-.mon-card:hover{border-color:var(--accent)}
-.mon-card .m-head{display:flex;align-items:center;gap:10px}
-.mon-card .m-ico{font-size:24px}
-.mon-card .m-title{font-size:13px;color:var(--muted)}
-.mon-card .m-val{font-size:22px;font-weight:700;margin:8px 0 10px}
-.mon-card .m-sub{font-size:12px;color:var(--muted);margin-top:8px}
-.bar.big{height:10px}
-#proc-panel{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;margin-bottom:26px}
-#proc-panel table{font-size:13px}
-#proc-panel td,#proc-panel th{padding:7px 10px}
+.mini .bar{height:6px}
 /* 详情表格（类 Excel） */
 .detail-table{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
 .detail-table td{padding:9px 14px;border-bottom:1px solid var(--border);cursor:default}
@@ -132,6 +137,15 @@ tr:hover .row-dots{opacity:1}
 .detail-table tr:last-child td{border-bottom:none}
 .app-link{cursor:pointer;border-bottom:1px dashed transparent}
 .app-link:hover{color:var(--accent);border-bottom-color:var(--accent)}
+/* 关于本机（neofetch 风格） */
+.about-wrap{max-width:640px;margin:4vh auto 0;display:flex;flex-direction:column;align-items:center;text-align:center}
+.about-logo{width:96px;height:96px;filter:drop-shadow(0 10px 26px rgba(91,157,255,.35))}
+.about-name{font-size:26px;font-weight:700;margin-top:16px;letter-spacing:.4px}
+.about-name span{color:var(--accent)}
+.about-desc{font-size:13px;margin-top:4px}
+#about-table{width:100%;margin-top:26px}
+.about-table td.k{width:150px}
+.about-table td{padding:8px 14px}
 </style>
 </head>
 <body>
@@ -147,6 +161,8 @@ tr:hover .row-dots{opacity:1}
   <symbol id="i-disk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="var(--bg)"/><path d="M12 3a9 9 0 0 1 9 9h-4a5 5 0 0 0-5-5V3z" fill="var(--bg)" opacity=".5"/></symbol>
   <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke="currentColor" stroke-width="2" fill="none"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8" fill="none" stroke="var(--bg)" stroke-width="1.6"/></symbol>
+  <symbol id="i-net" viewBox="0 0 24 24"><path d="M7 21V8M4 11l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 3v13M14 13l3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.3"/></symbol>
 </svg>
 <div id="sidebar">
   <div id="logo">Rusta<span>sa</span></div>
@@ -154,11 +170,11 @@ tr:hover .row-dots{opacity:1}
     <div class="nav-item active" data-view="files"><svg class="ico"><use href="#i-folder"/></svg> 文件</div>
     <div class="nav-item" data-view="terminal"><svg class="ico"><use href="#i-code"/></svg> 终端</div>
     <div class="nav-item" data-view="docker"><svg class="ico"><use href="#i-box"/></svg> Docker</div>
+    <div class="nav-item" data-view="about"><svg class="ico"><use href="#i-info"/></svg> 关于本机</div>
   </div>
-  <div id="stats">
-    <div class="row"><span>CPU</span><span id="stat-cpu">-</span></div>
-    <div class="row"><span>内存</span><span id="stat-mem">-</span></div>
-    <div class="row"><span>网速</span><span id="stat-net">-</span></div>
+  <div id="disk-side">
+    <div class="side-title"><svg class="ico" style="color:var(--ok)"><use href="#i-disk"/></svg> 存储</div>
+    <div id="disk-side-list"><div class="disk-empty">加载中...</div></div>
   </div>
 </div>
 <div id="main">
@@ -170,32 +186,6 @@ tr:hover .row-dots{opacity:1}
     <div class="view active" id="view-files">
       <div class="container-header"><span class="muted" id="file-count"></span></div>
       <div id="file-grid"></div>
-      <div id="disk-zone">
-        <div class="container-header" style="margin-top:28px"><h2><svg class="ico" style="color:var(--ok)"><use href="#i-disk"/></svg> 存储</h2><span class="muted" style="font-size:12px">挂载几个显示几个</span></div>
-        <div id="disk-cards"></div>
-      </div>
-      <div class="container-header" style="margin-top:28px"><h2><svg class="ico" style="color:var(--accent)"><use href="#i-chip"/></svg> 资源监控</h2><span class="muted" style="font-size:12px">3 秒自动刷新 · 点击卡片展开进程</span></div>
-      <div id="mon-cards">
-        <div class="mon-card" id="card-cpu" onclick="toggleProcs('cpu')">
-          <div class="m-head"><span class="m-ico" style="color:var(--accent)"><svg class="ico" style="font-size:24px"><use href="#i-chip"/></svg></span><span class="m-title">CPU</span></div>
-          <div class="m-val" id="mc-cpu">-</div>
-          <div class="bar big"><i id="bar-cpu" style="width:0%"></i></div>
-          <div class="m-sub" id="mc-cpu-temp">温度 --</div>
-        </div>
-        <div class="mon-card" id="card-ram" onclick="toggleProcs('ram')">
-          <div class="m-head"><span class="m-ico" style="color:var(--accent2)"><svg class="ico" style="font-size:24px"><use href="#i-box"/></svg></span><span class="m-title">内存</span></div>
-          <div class="m-val" id="mc-ram">-</div>
-          <div class="bar big"><i id="bar-ram" style="width:0%"></i></div>
-          <div class="m-sub" id="mc-ram-total">总容量 --</div>
-        </div>
-      </div>
-      <div id="proc-panel" class="hidden">
-        <div class="container-header"><h3 id="proc-title" style="font-size:14px">进程</h3><span class="btn" onclick="toggleProcs(null)" style="padding:4px 10px;font-size:12px">收起</span></div>
-        <table>
-          <thead><tr><th>PID</th><th>进程名</th><th id="proc-col">CPU %</th></tr></thead>
-          <tbody id="proc-list"></tbody>
-        </table>
-      </div>
     </div>
     <div class="view" id="view-terminal">
       <div class="term-login hidden" id="term-login">
@@ -215,12 +205,68 @@ tr:hover .row-dots{opacity:1}
         <thead><tr><th>名称</th><th>镜像</th><th>状态</th><th>操作</th></tr></thead>
         <tbody id="docker-list"></tbody>
       </table>
-      <div class="container-header" style="margin-top:24px"><h2>镜像</h2><button class="btn" onclick="loadImages()">刷新</button></div>
+      <div class="container-header" style="margin-top:24px"><h2>镜像</h2><span class="muted" style="font-size:12px">同一镜像的多个标签已合并为一行</span><button class="btn" onclick="loadImages()">刷新</button></div>
       <table>
-        <thead><tr><th>仓库</th><th>标签</th><th>大小</th><th>状态</th></tr></thead>
+        <thead><tr><th>镜像</th><th>大小</th><th>状态</th><th>操作</th></tr></thead>
         <tbody id="image-list"></tbody>
       </table>
     </div>
+    <div class="view" id="view-about">
+      <div class="about-wrap">
+        <svg class="about-logo" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="lg-logo" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#5b9dff"/><stop offset="1" stop-color="#7c6cff"/>
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#lg-logo)"/>
+          <path d="M22 44V20h13a9 9 0 0 1 0 18h-7" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M33 38l9 6" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+        <div class="about-name">Rusta<span>sa</span></div>
+        <div class="about-desc muted">轻量 NAS 管理面板 · 单二进制 Rust</div>
+        <div id="about-loading" class="muted" style="font-size:13px">加载中...</div>
+        <div id="about-table" class="hidden"><table class="detail-table about-table"></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="rightbar">
+  <div class="mini" id="mini-cpu" onclick="toggleProcs('cpu')" title="点击查看 CPU 占用进程">
+    <div class="mh"><span class="mi" style="color:var(--accent)"><svg class="ico"><use href="#i-chip"/></svg></span>CPU<span class="mv-sub" id="mc-cpu-temp">--</span></div>
+    <div class="mv" id="mc-cpu">-</div>
+    <div class="bar"><i id="bar-cpu" style="width:0%"></i></div>
+  </div>
+  <div class="mini" id="mini-ram" onclick="toggleProcs('ram')" title="点击查看内存占用进程">
+    <div class="mh"><span class="mi" style="color:var(--accent2)"><svg class="ico"><use href="#i-box"/></svg></span>内存</div>
+    <div class="mv" id="mc-ram">-</div>
+    <div class="bar"><i id="bar-ram" style="width:0%"></i></div>
+    <div class="msub" id="mc-ram-total">--</div>
+  </div>
+  <div class="mini" id="mini-net" onclick="toggleIfs()" title="每 5 秒采样 · 点击查看各网卡速率">
+    <div class="mh"><span class="mi" style="color:var(--ok)"><svg class="ico"><use href="#i-net"/></svg></span>网速<span class="mv-sub">5s 采样</span></div>
+    <div class="mv" id="mc-net">-</div>
+    <div class="msub">↑ <span id="mc-net-up">--</span></div>
+  </div>
+  <div id="proc-mini" class="hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <span id="proc-title" style="font-size:12px;color:var(--muted)">进程</span>
+      <span class="btn" style="padding:2px 8px;font-size:11px" onclick="toggleProcs(null)">收起</span>
+    </div>
+    <table>
+      <thead><tr><th>进程</th><th id="proc-col">CPU %</th></tr></thead>
+      <tbody id="proc-list"></tbody>
+    </table>
+  </div>
+  <div id="if-mini" class="hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <span style="font-size:12px;color:var(--muted)">网卡速率</span>
+      <span class="btn" style="padding:2px 8px;font-size:11px" onclick="toggleIfs()">收起</span>
+    </div>
+    <table>
+      <thead><tr><th>网卡</th><th>↓ 下行</th><th>↑ 上行</th></tr></thead>
+      <tbody id="if-list"></tbody>
+    </table>
   </div>
 </div>
 
@@ -236,9 +282,13 @@ tr:hover .row-dots{opacity:1}
 
 <script>
 var state={path:'/',sel:new Set()};
-var wsTerm=null;
+var wsTerm=null,termWatch=null;
 var clip=null;
-var procMode=null; // null|'cpu'|'ram'
+var procMode=null;   // null|'cpu'|'ram'
+var ifOpen=false;    // 网卡明细展开
+var activeView='files';
+var sharesMap={};    // path -> {id,name}，用于菜单态"共享/取消共享"
+var lastHw=null;     // 最近一次 /v1/hardware 数据（网卡明细复用）
 
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -254,9 +304,18 @@ document.querySelectorAll('.nav-item').forEach(function(el){
     el.classList.add('active');
     document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active')});
     $('#view-'+el.dataset.view).classList.add('active');
+    activeView=el.dataset.view;
     $('#toolbar').innerHTML='';
-    if(el.dataset.view==='files'){renderFiles();renderToolbar();}
-    if(el.dataset.view==='docker'){loadDocker();loadImages();}
+    updateCrumb();
+    if(activeView==='files'){renderFiles();renderToolbar();}
+    if(activeView==='docker'){loadDocker();loadImages();}
+    if(activeView==='about'){loadAbout();}
+    if(activeView==='terminal'){
+      try{
+        $('#t-user').value=localStorage.getItem('rustasa-term-user')||'root';
+        $('#t-port').value=localStorage.getItem('rustasa-term-port')||'22';
+      }catch(e){}
+    }
   };
 });
 
@@ -271,6 +330,57 @@ function fmtSize(b){
   if(b>=1e6)return (b/1e6).toFixed(1)+'M';
   if(b>=1e3)return (b/1e3).toFixed(1)+'K';
   return b+'B';
+}
+function fmtRate(kb){
+  if(kb>=1048576)return (kb/1048576).toFixed(1)+'G/s';
+  if(kb>=1024)return (kb/1024).toFixed(1)+'M/s';
+  return kb.toFixed(0)+'K/s';
+}
+
+/* ============ 面包屑（上下文相关） ============ */
+function updateCrumb(){
+  var bc=$('#breadcrumb');
+  if(activeView==='files'){renderCrumb();return}
+  bc.textContent=activeView==='terminal'?'终端':(activeView==='docker'?'Docker':(activeView==='about'?'关于本机':''));
+}
+function parentPath(p){if(p==='/'||!p)return'/';var i=p.lastIndexOf('/');return i<=0?'/':p.slice(0,i);}
+function renderCrumb(){
+  var bc=$('#breadcrumb');bc.innerHTML='';
+  var parts=state.path.split('/').filter(Boolean);
+  var mk=function(label,path){
+    var s=document.createElement('span');s.className='crumb';s.textContent=label;
+    s.onclick=function(){state.path=path;state.sel.clear();renderFiles();renderToolbar()};
+    bc.appendChild(s);
+  };
+  mk('/', '/');
+  var acc='';
+  parts.forEach(function(p){
+    acc+='/'+p;
+    bc.insertAdjacentHTML('beforeend',' <span class="muted">/</span> ');
+    mk(p, acc);
+  });
+}
+
+/* ============ 共享状态（服务端为唯一事实源） ============ */
+function loadShares(){
+  return api('/v1/samba/shares').then(function(list){
+    sharesMap={};
+    (list||[]).forEach(function(s){ if(s.path)sharesMap[s.path]=s; });
+    renderToolbar();
+  }).catch(function(){});
+}
+function createShare(p){
+  var name=p.split('/').filter(Boolean).pop()||'share';
+  api('/v1/samba/shares',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p,name:name})})
+    .then(function(){toast('已共享：'+name,'ok');loadShares();renderFiles()})
+    .catch(function(e){toast(e.message,'err')});
+}
+function unshare(p){
+  var s=sharesMap[p];
+  if(!s){toast('该目录未共享','err');return}
+  api('/v1/samba/shares/'+encodeURIComponent(s.id),{method:'DELETE'})
+    .then(function(){toast('已取消共享：'+(s.name||p),'ok');loadShares();renderFiles()})
+    .catch(function(e){toast(e.message,'err')});
 }
 
 /* ============ 文件：磁贴网格 ============ */
@@ -318,26 +428,9 @@ function tile(name,isdir,path,noMenu,shared){
   return t;
 }
 
-function parentPath(p){if(p==='/'||!p)return'/';var i=p.lastIndexOf('/');return i<=0?'/':p.slice(0,i);}
-function renderCrumb(){
-  var bc=$('#breadcrumb');bc.innerHTML='';
-  var parts=state.path.split('/').filter(Boolean);
-  var mk=function(label,path){
-    var s=document.createElement('span');s.className='crumb';s.textContent=label;
-    s.onclick=function(){state.path=path;state.sel.clear();renderFiles();renderToolbar()};
-    bc.appendChild(s);
-  };
-  mk('/', '/');
-  var acc='';
-  parts.forEach(function(p){
-    acc+='/'+p;
-    bc.insertAdjacentHTML('beforeend',' <span class="muted">/</span> ');
-    mk(p, acc);
-  });
-}
 function renderFiles(){
   var g=$('#file-grid');g.innerHTML='<div class="muted" style="grid-column:1/-1">加载中...</div>';
-  renderCrumb();
+  updateCrumb();
   api('/v1/file?path='+encodeURIComponent(state.path)+'&index=1&size=1000').then(function(d){
     $('#file-count').textContent=d.total+' 项';
     g.innerHTML='';
@@ -352,6 +445,7 @@ function renderFiles(){
 
 function renderToolbar(){
   var tb=$('#toolbar');tb.innerHTML='';
+  if(activeView!=='files')return;
   var p=state.path;
   var up=document.createElement('button');up.className='btn';up.textContent='上传';
   var inp=document.createElement('input');inp.type='file';inp.className='hidden';
@@ -362,8 +456,10 @@ function renderToolbar(){
   mk.onclick=function(){newFolder(p)};
   tb.appendChild(mk);
   if(p!=='/'){
-    var sh=document.createElement('button');sh.className='btn';sh.textContent='共享当前目录';
-    sh.onclick=function(){createShare(p)};
+    var sharedNow=!!sharesMap[p];
+    var sh=document.createElement('button');sh.className='btn';
+    sh.textContent=sharedNow?'取消共享当前目录':'共享当前目录';
+    sh.onclick=function(){sharedNow?unshare(p):createShare(p)};
     tb.appendChild(sh);
   }
   if(clip){
@@ -389,13 +485,6 @@ function uploadFile(file){
       if(j.success!==200)throw new Error(j.message);
       toast('上传成功','ok');renderFiles();
     }).catch(function(e){toast(e.message,'err')});
-}
-
-function createShare(p){
-  var name=p.split('/').filter(Boolean).pop()||'share';
-  api('/v1/samba/shares',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p,name:name})})
-    .then(function(){toast('已共享：'+name,'ok');renderFiles()})
-    .catch(function(e){toast(e.message,'err')});
 }
 
 function deleteSel(){
@@ -433,7 +522,10 @@ function openRowMenu(e,path,isdir,name){
   m.appendChild(mi('重命名',false,function(){renameModal(path,name)}));
   m.appendChild(mi('剪切',false,function(){setClip('cut',path)}));
   m.appendChild(mi('复制',false,function(){setClip('copy',path)}));
-  if(isdir)m.appendChild(mi('共享',false,function(){createShare(path)}));
+  if(isdir){
+    var sharedNow=!!sharesMap[path];
+    m.appendChild(mi(sharedNow?'取消共享':'共享',false,function(){sharedNow?unshare(path):createShare(path)}));
+  }
   m.appendChild(mi('删除',true,function(){deleteOne(path,isdir)}));
   m.classList.add('show');
   var mw=m.offsetWidth||150,mh=m.offsetHeight||240;
@@ -509,23 +601,54 @@ function renameModal(p,name){
   inp.onkeydown=function(ev){if(ev.key==='Enter')$('#rn-ok').click()};
 }
 
+/* ============ 终端 ============ */
 function openTerm(){
-  var u=$('#t-user').value,pw=$('#t-pass').value,pt=$('#t-port').value;
+  var u=$('#t-user').value.trim(),pw=$('#t-pass').value,pt=$('#t-port').value.trim();
+  if(!u){toast('请输入用户名','err');return}
+  try{localStorage.setItem('rustasa-term-user',u);localStorage.setItem('rustasa-term-port',pt)}catch(e){}
+  var out=$('#term-out');
+  $('#term-login').classList.add('hidden');
+  $('#term-wrap').classList.remove('hidden');
+  out.textContent='正在验证 SSH 登录（最长 5 秒）...';
+  // 先用带 ConnectTimeout 的预检快速失败，避免 WebSocket 干等
+  api('/v1/sys/ssh-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:pw,port:pt})})
+    .then(function(r){
+      if(!r||!r.ok){
+        $('#term-wrap').classList.add('hidden');
+        $('#term-login').classList.remove('hidden');
+        toast('SSH 登录失败：检查用户名/密码/端口，或宿主机 sshd 未运行','err');
+        return;
+      }
+      connectWs(u,pw,pt);
+    })
+    .catch(function(e){
+      $('#term-wrap').classList.add('hidden');
+      $('#term-login').classList.remove('hidden');
+      toast('验证请求失败：'+e.message,'err');
+    });
+}
+function connectWs(u,pw,pt){
   var cols=120,rows=32;
   var proto=location.protocol==='https:'?'wss':'ws';
   var url=proto+'://'+location.host+'/v1/sys/wsssh?username='+encodeURIComponent(u)+'&password='+encodeURIComponent(pw)+'&port='+encodeURIComponent(pt)+'&cols='+cols+'&rows='+rows;
-  $('#term-login').classList.add('hidden');
   var wrap=$('#term-wrap');wrap.classList.remove('hidden');
   var out=$('#term-out');out.textContent='正在连接...';out.focus();
+  // 看门狗：8 秒内未建立会话则给出明确提示，不再干等
+  if(termWatch)clearTimeout(termWatch);
+  termWatch=setTimeout(function(){
+    if(!wsTerm||wsTerm.readyState!==1){
+      out.textContent='连接超时：SSH 会话未能建立。\n\n请检查：\n1. 宿主机 sshd 是否运行（systemctl status ssh）\n2. 防火墙是否放行 22 端口\n3. 容器以 --network host 运行时 127.0.0.1:22 即宿主机 sshd\n\n修正后返回重新连接。';
+    }
+  },8000);
   wsTerm=new WebSocket(url);
-  wsTerm.onopen=function(){out.textContent='';};
+  wsTerm.onopen=function(){clearTimeout(termWatch);out.textContent='';};
   wsTerm.onmessage=function(ev){
     if(typeof ev.data==='string')out.textContent+=ev.data;
     else out.textContent+=new TextDecoder().decode(ev.data);
     out.scrollTop=out.scrollHeight;
   };
-  wsTerm.onclose=function(ev){out.textContent+='\n[连接已关闭]';};
-  wsTerm.onerror=function(){out.textContent+='\n[连接错误]';};
+  wsTerm.onclose=function(ev){clearTimeout(termWatch);out.textContent+='\n[连接已关闭]';};
+  wsTerm.onerror=function(){clearTimeout(termWatch);out.textContent+='\n[连接错误]';};
   out.onkeydown=function(ev){
     if(!wsTerm||wsTerm.readyState!==1)return;
     if(ev.key==='Enter'){wsTerm.send('\r');ev.preventDefault();return;}
@@ -572,15 +695,27 @@ function loadImages(){
     d.forEach(function(img){
       var tr=document.createElement('tr');
       var used=img.used;
-      var statusTxt=used?'使用中':'未使用';
-      var color=used?'var(--ok)':'var(--muted)';
-      tr.innerHTML='<td>'+esc(img.repo||'(无)')+'</td><td class="muted">'+esc(img.tag||'-')+'</td>'+
+      tr.style.cursor='default';
+      tr.innerHTML='<td>'+esc(img.refs||'(无标签)')+'</td>'+
         '<td class="muted">'+esc(img.size||'-')+'</td>'+
-        '<td><span style="color:'+color+'">'+statusTxt+'</span></td>';
+        '<td><span style="color:'+(used?'var(--ok)':'var(--muted)')+'">'+(used?'使用中':'未使用')+'</span></td>'+
+        '<td class="img-act"></td>';
+      if(!used){
+        var b=document.createElement('button');b.className='btn danger';b.textContent='删除';
+        b.onclick=function(){deleteImage(img.id,img.refs)};
+        tr.querySelector('.img-act').appendChild(b);
+      }
       tb.appendChild(tr);
     });
   }).catch(function(e){
     tb.innerHTML='<tr><td colspan=4 class="muted">无法访问 Docker：'+esc(e.message)+'</td></tr>';
+  });
+}
+function deleteImage(id,refs){
+  openConfirm('删除镜像','确定删除镜像 '+refs+' ？\n该镜像的所有标签（如 v0.7 / latest）将一并删除，不影响正在运行的容器。',function(){
+    api('/v1/docker/images/'+encodeURIComponent(id),{method:'DELETE'})
+      .then(function(){toast('镜像已删除','ok');loadImages()})
+      .catch(function(e){toast(e.message,'err')});
   });
 }
 
@@ -716,78 +851,138 @@ function inspectContainer(id){
   }).catch(function(e){toast(e.message,'err')});
 }
 
-/* ============ 存储 + 监控 ============ */
+/* ============ 存储（左侧边栏） ============ */
 function renderDisks(disk){
-  var host=document.getElementById('disk-cards');
+  var host=document.getElementById('disk-side-list');
   if(!host||!disk)return;
   var gb=1024*1024*1024;
   host.innerHTML='';
+  if(!disk.length){host.innerHTML='<div class="disk-empty">未检测到磁盘</div>';return}
   disk.forEach(function(d){
     var isSys=d.path==='/';
     var pct=Math.min(100,d.percent||0);
-    var card=document.createElement('div');card.className='disk-card';
-    card.innerHTML=
-      '<div class="d-head"><span class="d-ico" style="color:'+(isSys?'var(--accent2)':'var(--ok)')+'"><svg class="ico" style="font-size:26px"><use href="#i-disk"/></svg></span>'+
-      '<span class="d-mount">'+esc(d.path)+'<span class="disk-tag '+(isSys?'sys':'data')+'">'+(isSys?'系统盘':'数据盘')+'</span></span></div>'+
+    var row=document.createElement('div');row.className='disk-row';
+    row.innerHTML=
+      '<div class="dr-head"><span class="dr-ico" style="color:'+(isSys?'var(--accent2)':'var(--ok)')+'"><svg class="ico" style="font-size:13px"><use href="#i-disk"/></svg></span>'+
+      '<span class="dr-mount" title="'+esc(d.path)+'">'+esc(d.path)+'</span>'+
+      '<span class="dr-tag '+(isSys?'sys':'data')+'">'+(isSys?'系统':'数据')+'</span></div>'+
       '<div class="bar"><i class="'+(pct>95?'crit':(pct>85?'warn':''))+'" style="width:'+pct+'%"></i></div>'+
-      '<div class="d-rows">'+
-      '已用 <b>'+(d.used/gb).toFixed(1)+' GB</b>（'+pct.toFixed(1)+'%）<br>'+
-      '剩余 <b>'+(d.free/gb).toFixed(1)+' GB</b>（'+(100-pct).toFixed(1)+'%）<br>'+
-      '总容量 <b>'+(d.total/gb).toFixed(1)+' GB</b>'+
-      '</div>';
-    host.appendChild(card);
+      '<div class="dr-sub">已用 '+(d.used/gb).toFixed(1)+'G / '+(d.total/gb).toFixed(0)+'G · '+pct.toFixed(0)+'%</div>';
+    host.appendChild(row);
   });
 }
+
+/* ============ 监控（右侧边栏常驻） ============ */
 function toggleProcs(mode){
-  var p=$('#proc-panel');
-  if(!mode||procMode===mode){procMode=null;p.classList.add('hidden');return}
+  var p=$('#proc-mini');
+  if(!mode||procMode===mode){
+    procMode=null;p.classList.add('hidden');
+    $('#mini-cpu').classList.remove('open');$('#mini-ram').classList.remove('open');
+    return;
+  }
   procMode=mode;
   p.classList.remove('hidden');
-  $('#proc-col').textContent=mode==='cpu'?'CPU %':'RAM (MB)';
-  $('#proc-title').textContent=mode==='cpu'?'CPU 占用 Top 进程':'内存占用 Top 进程';
+  $('#mini-cpu').classList.toggle('open',mode==='cpu');
+  $('#mini-ram').classList.toggle('open',mode==='ram');
+  $('#proc-col').textContent=mode==='cpu'?'CPU %':'RAM';
+  $('#proc-title').textContent=mode==='cpu'?'CPU 占用进程':'内存占用进程';
   refreshProcs();
 }
 function refreshProcs(){
   if(!procMode)return;
-  api('/v1/processes?sort='+procMode+'&limit=10').then(function(list){
+  api('/v1/processes?sort='+procMode+'&limit=12').then(function(list){
     var tb=$('#proc-list');tb.innerHTML='';
     (list||[]).forEach(function(p){
       var tr=document.createElement('tr');
-      tr.style.cursor='default';
-      tr.innerHTML='<td class="muted">'+p.pid+'</td><td>'+esc(p.name)+'</td>'+
-        '<td>'+(procMode==='cpu'?p.cpu_percent.toFixed(1)+'%':p.ram_mb.toFixed(1)+' MB')+'</td>';
+      tr.innerHTML='<td>'+esc(p.name)+'</td>'+
+        '<td style="text-align:right;font-variant-numeric:tabular-nums">'+(procMode==='cpu'?p.cpu_percent.toFixed(1)+'%':p.ram_mb.toFixed(0)+' MB')+'</td>';
       tb.appendChild(tr);
     });
   }).catch(function(){});
 }
-var monTick=0;
+function toggleIfs(){
+  ifOpen=!ifOpen;
+  $('#if-mini').classList.toggle('hidden',!ifOpen);
+  $('#mini-net').classList.toggle('open',ifOpen);
+  if(ifOpen)renderIfs();
+}
+function renderIfs(){
+  if(!ifOpen||!lastHw||!lastHw.ifs)return;
+  var tb=$('#if-list');tb.innerHTML='';
+  var ifs=lastHw.ifs.filter(function(f){return f.name!=='lo'});
+  if(!ifs.length){tb.innerHTML='<tr><td colspan=3 class="muted">暂无数据</td></tr>';return}
+  ifs.forEach(function(f){
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td class="if-name" title="'+esc(f.name)+'">'+esc(f.name)+'</td>'+
+      '<td class="down">'+fmtRate(f.rx_kbps)+'</td>'+
+      '<td class="up">'+fmtRate(f.tx_kbps)+'</td>';
+    tb.appendChild(tr);
+  });
+}
 function refreshHw(){
-  monTick++;
   fetch('/v1/hardware').then(function(r){return r.json()}).then(function(j){
     if(j.success!==200)return;
-    var d=j.data;
-    // 侧栏
-    $('#stat-cpu').textContent=(d.cpu_percent||0).toFixed(0)+'%';
-    $('#stat-mem').textContent=((d.mem_used||0)/1024).toFixed(0)+'M';
-    if(d.net)$('#stat-net').textContent='\u2193'+(d.net.rx_kbs||0).toFixed(0)+' \u2191'+(d.net.tx_kbs||0).toFixed(0)+' KB/s';
-    // 监控卡
-    var cpuV=d.cpu_percent||0, ramV=d.mem_percent||0;
+    var d=j.data;lastHw=d;
+    // CPU
+    var cpuV=d.cpu_percent||0;
     var mc=$('#mc-cpu');mc.textContent=cpuV.toFixed(1)+'%';
     mc.classList.toggle('crit',cpuV>95);
     var bc=$('#bar-cpu');bc.style.width=Math.min(100,cpuV)+'%';bc.classList.toggle('crit',cpuV>95);
-    $('#mc-cpu-temp').textContent='温度 '+(d.cpu_temp!=null?d.cpu_temp.toFixed(1)+'°C':'--');
-    var mr=$('#mc-ram');mr.textContent=((d.mem_used||0)/1048576).toFixed(2)+' GB';
+    $('#mc-cpu-temp').textContent=d.cpu_temp!=null?d.cpu_temp.toFixed(1)+'°C':'--';
+    // 内存：大数字直接显示占用百分比
+    var ramV=d.mem_percent||0;
+    var mr=$('#mc-ram');mr.textContent=ramV.toFixed(1)+'%';
     mr.classList.toggle('crit',ramV>95);
     var br=$('#bar-ram');br.style.width=Math.min(100,ramV)+'%';br.classList.toggle('crit',ramV>95);
-    $('#mc-ram-total').textContent='总容量 '+((d.mem_total||0)/1048576).toFixed(1)+' GB';
+    $('#mc-ram-total').textContent='已用 '+((d.mem_used||0)/1048576).toFixed(2)+' GB / '+((d.mem_total||0)/1048576).toFixed(1)+' GB';
+    // 网速
+    if(d.net){
+      $('#mc-net').textContent='↓ '+fmtRate(d.net.rx_kbs||0);
+      $('#mc-net-up').textContent=fmtRate(d.net.tx_kbs||0);
+    }
+    // 磁盘（左侧边栏）
     renderDisks(d.disk);
-    if(procMode&&monTick%2===0)refreshProcs();
+    // 展开的明细
+    if(procMode)refreshProcs();
+    if(ifOpen)renderIfs();
   }).catch(function(){});
 }
 
-renderFiles();renderToolbar();
+/* ============ 关于本机（neofetch 风格） ============ */
+function fmtUptime(s){
+  var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  var out=[];
+  if(d)out.push(d+' 天');
+  if(h)out.push(h+' 小时');
+  out.push(m+' 分钟');
+  return out.join(' ');
+}
+function loadAbout(){
+  $('#about-loading').classList.remove('hidden');
+  $('#about-table').classList.add('hidden');
+  api('/v1/about').then(function(a){
+    $('#about-loading').classList.add('hidden');
+    var rows='';
+    rows+=detRow('系统',esc(a.os||'Linux'));
+    rows+=detRow('主机名',esc(a.device||'-'));
+    rows+=detRow('内核',esc(a.kernel||'-'));
+    rows+=detRow('CPU',esc(a.cpu||'-')+' × '+a.ncpu+' 核');
+    rows+=detRow('内存',(a.mem_total/1048576).toFixed(1)+' GB');
+    rows+=detRow('IP 地址',esc(a.host_ip||'-'));
+    rows+=detRow('Docker',esc(a.docker_version||'-'));
+    rows+=detRow('开机时长',fmtUptime(a.uptime_secs||0));
+    rows+=detRow('Rustasa','v'+esc(a.rustasa_version));
+    $('#about-table').querySelector('table').innerHTML=rows;
+    $('#about-table').classList.remove('hidden');
+  }).catch(function(e){
+    $('#about-loading').textContent='加载失败：'+e.message;
+  });
+}
+
+loadShares();
+renderFiles();
 refreshHw();
-setInterval(refreshHw,3000);
+setInterval(refreshHw,5000);
 </script>
 </body>
 </html>

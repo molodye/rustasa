@@ -17,10 +17,22 @@ pub struct DiskInfo {
     pub percent: f64,
 }
 
+
 #[derive(Serialize)]
 pub struct NetInfo {
     pub rx_kbs: f64,
     pub tx_kbs: f64,
+}
+
+/// Per-interface throughput (stateful delta sampling).
+#[derive(Serialize, Clone)]
+pub struct IfInfo {
+    pub name: String,
+    pub rx_kbps: f64,
+    pub tx_kbps: f64,
+    /// lifetime totals in bytes (for the details panel)
+    pub rx_total: u64,
+    pub tx_total: u64,
 }
 
 /// Per-process CPU/RAM usage (aggregated from /proc, top N by metric).
@@ -42,6 +54,8 @@ pub struct HardwareInfo {
     pub net: NetInfo,
     /// CPU temperature in °C (from zone0/hwmon), None if unavailable
     pub cpu_temp: Option<f64>,
+    /// per-interface rates, sorted by (rx+tx) desc
+    pub ifs: Vec<IfInfo>,
 }
 
 /// CPU temperature: prefer hwmon (name containing cpu/k10temp/coretemp), fallback thermal_zone0.
@@ -112,38 +126,89 @@ pub fn read_mem() -> (u64, u64) {
     (total, used)
 }
 
-pub fn read_disk() -> Vec<DiskInfo> {
+/// Filesystems that back real storage (vs tmpfs/overlay/bind mounts).
+fn is_real_fs(fs: &str) -> bool {
+    const REAL: [&str; 10] = [
+        "ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs", "vfat", "exfat", "ntfs",
+    ];
+    // ntfs3/ntfs-3g also hit via starts_with("ntfs")
+    REAL.contains(&fs) || fs.starts_with("ntfs")
+}
+
+/// Read /proc/mounts (host, via /host/proc/mounts) and return the "/host" prefix
+/// plus (device, mount_point, fs_type) rows. Mount paths are unescaped.
+fn host_mounts() -> (String, Vec<(String, String, String)>) {
+    let mounted = std::path::Path::new("/host/proc/mounts").exists();
+    let mount_file = if mounted { "/host/proc/mounts" } else { "/proc/mounts" };
+    let prefix = if mounted { "/host" } else { "" };
+    let content = std::fs::read_to_string(mount_file).unwrap_or_default();
     let mut out = Vec::new();
-    let mut seen: Vec<String> = Vec::new();
-    let mount_file = if std::path::Path::new("/host/proc/mounts").exists() {
-        "/host/proc/mounts"
-    } else {
-        "/proc/mounts"
-    };
-    let mounts = std::fs::read_to_string(mount_file).unwrap_or_default();
-    for line in mounts.lines() {
+    for line in content.lines() {
         let mut it = line.split_whitespace();
         let dev = it.next().unwrap_or("").to_string();
         let mnt = it.next().unwrap_or("").to_string();
-        if dev.starts_with("/dev/") && !mnt.is_empty() && !seen.contains(&mnt) {
-            let host_mnt = if mnt == "/" {
-                "/host".to_string()
-            } else {
-                format!("/host{}", mnt)
-            };
-            if let Some(di) = disk_info_for(&host_mnt) {
-                out.push(DiskInfo {
-                    path: mnt.clone(),
-                    ..di
-                });
-                seen.push(mnt);
+        let fs = it.next().unwrap_or("").to_string();
+        if dev.is_empty() || mnt.is_empty() {
+            continue;
+        }
+        // unescape the octal forms /proc/mounts uses for spaces/tabs/backslash
+        let mnt = mnt
+            .replace("\\040", " ")
+            .replace("\\011", "\t")
+            .replace("\\134", "\\");
+        out.push((dev, mnt, fs));
+    }
+    (prefix.to_string(), out)
+}
+
+/// Industry-standard disk enumeration:
+/// - root partition `/` is the system disk (always first)
+/// - other mounts only count when a REAL block-device filesystem (ext4/xfs/btrfs/f2fs/ntfs/vfat...)
+/// - tmpfs / devtmpfs / overlay / squashfs / bind mounts (`/dev/xxx[/path]` form added by docker
+///   for /etc/hostname etc.) and docker internal volumes are all excluded
+/// - one mount point per device (first / shortest path wins)
+pub fn read_disk() -> Vec<DiskInfo> {
+    let (prefix, rows) = host_mounts();
+
+    let mut out: Vec<DiskInfo> = Vec::new();
+    let mut seen_dev: Vec<String> = Vec::new();
+    // pass 1: root first
+    for (dev, mnt, fs) in rows.iter() {
+        if mnt == "/" && dev.starts_with("/dev/") && is_real_fs(fs) {
+            let host_mnt = format!("{}{}", prefix, mnt);
+            if let Some(di) = disk_info_for(&host_mnt, "/") {
+                out.push(di);
             }
+            break;
         }
     }
+    // pass 2: everything else
+    for (dev, mnt, fs) in rows.iter() {
+        if mnt == "/" {
+            continue;
+        }
+        // skip pseudo/bind mounts: docker appends [/etc/hostname] style decoration to the device
+        if !dev.starts_with("/dev/") || dev.contains('[') || !is_real_fs(fs) {
+            continue;
+        }
+        // docker internal storage (images/containers live on root anyway)
+        if mnt.starts_with("/var/lib/docker") || mnt.starts_with("/boot") {
+            continue;
+        }
+        if seen_dev.contains(dev) {
+            continue;
+        }
+        let host_mnt = format!("{}{}", prefix, mnt);
+        if let Some(di) = disk_info_for(&host_mnt, mnt) {
+            seen_dev.push(dev.clone());
+            out.push(di);
+        }
+    }
+    // fallback when /host/proc/mounts is missing entirely: report the mounted root
     if out.is_empty() {
         for p in ["/host"] {
             if std::path::Path::new(p).exists() {
-                if let Some(di) = disk_info_for(p) {
+                if let Some(di) = disk_info_for(p, "/") {
                     out.push(di);
                 }
             }
@@ -152,7 +217,7 @@ pub fn read_disk() -> Vec<DiskInfo> {
     out
 }
 
-fn disk_info_for(path: &str) -> Option<DiskInfo> {
+fn disk_info_for(path: &str, label: &str) -> Option<DiskInfo> {
     unsafe {
         let mut st: libc::statvfs = std::mem::zeroed();
         let c = std::ffi::CString::new(path).ok()?;
@@ -165,7 +230,7 @@ fn disk_info_for(path: &str) -> Option<DiskInfo> {
         let used = total.saturating_sub(st.f_bfree as u64 * frsize);
         let percent = if total == 0 { 0.0 } else { (used as f64 / total as f64) * 100.0 };
         Some(DiskInfo {
-            path: path.to_string(),
+            path: label.to_string(),
             total,
             used,
             free,
@@ -174,37 +239,94 @@ fn disk_info_for(path: &str) -> Option<DiskInfo> {
     }
 }
 
-pub fn read_net() -> NetInfo {
-    let (r1, t1) = net_bytes();
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    let (r2, t2) = net_bytes();
-    let dr = r2.saturating_sub(r1);
-    let dt = t2.saturating_sub(t1);
-    // bytes per 200ms -> KB/s (x5)
-    NetInfo {
-        rx_kbs: ((dr as f64 / 1024.0 * 5.0) * 10.0).round() / 10.0,
-        tx_kbs: ((dt as f64 / 1024.0 * 5.0) * 10.0).round() / 10.0,
-    }
-}
-
-fn net_bytes() -> (u64, u64) {
-    let mut rx = 0u64;
-    let mut tx = 0u64;
+/// Lifetime rx/tx byte counters per interface.
+fn net_bytes() -> Vec<(String, u64, u64)> {
+    let mut out = Vec::new();
     let content = std::fs::read_to_string("/proc/net/dev").unwrap_or_default();
     for line in content.lines().skip(2) {
         if let Some(idx) = line.find(':') {
+            let ifname = line[..idx].trim().to_string();
             let rest = &line[idx + 1..];
             let mut nums = rest.split_whitespace();
-            if let Some(r) = nums.next().and_then(|x| x.parse::<u64>().ok()) {
-                rx += r;
-            }
+            let rx = nums.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
             // tx bytes = 9th field after the colon; rx bytes already consumed via next() above
-            if let Some(t) = nums.nth(7).and_then(|x| x.parse::<u64>().ok()) {
-                tx += t;
-            }
+            let tx = nums.nth(7).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
+            out.push((ifname, rx, tx));
         }
     }
-    (rx, tx)
+    out
+}
+
+/// One snapshot of network counters (global sums + per-interface totals).
+struct NetSnap {
+    ms: u128,
+    rx: u64,
+    tx: u64,
+    ifs: Vec<(String, u64, u64)>,
+}
+
+static NET_PREV: std::sync::Mutex<Option<NetSnap>> = std::sync::Mutex::new(None);
+
+fn millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+/// Network rates, stateful: diff against the counters from the previous call.
+/// The window equals the caller's polling interval (5s), so no artificial sleep.
+/// Returns the global rate plus per-interface rates sorted by total traffic desc.
+pub fn read_net_all() -> (NetInfo, Vec<IfInfo>) {
+    let ifs_now: Vec<(String, u64, u64)> = net_bytes()
+        .into_iter()
+        .map(|(name, rx, tx)| (name, rx, tx))
+        .collect();
+    let rx: u64 = ifs_now.iter().map(|(_, r, _)| r).sum();
+    let tx: u64 = ifs_now.iter().map(|(_, _, t)| t).sum();
+    let snap = NetSnap { ms: millis(), rx, tx, ifs: ifs_now };
+
+    let mut net = NetInfo { rx_kbs: 0.0, tx_kbs: 0.0 };
+    let mut out: Vec<IfInfo> = Vec::new();
+    let prev = NET_PREV.lock().unwrap().take();
+    if let Some(p) = prev {
+        let dt = (snap.ms as f64 - p.ms as f64) / 1000.0;
+        if dt >= 1.0 {
+            let dr = snap.rx.saturating_sub(p.rx);
+            let dtx = snap.tx.saturating_sub(p.tx);
+            net.rx_kbs = (dr as f64 / 1024.0 / dt * 10.0).round() / 10.0;
+            net.tx_kbs = (dtx as f64 / 1024.0 / dt * 10.0).round() / 10.0;
+            for (name, rt, tt) in snap.ifs.iter() {
+                let (pr, pt) = p
+                    .ifs
+                    .iter()
+                    .find(|(n, _, _)| n == name)
+                    .map(|(_, r, t)| (*r, *t))
+                    .unwrap_or((0, 0));
+                out.push(IfInfo {
+                    name: name.clone(),
+                    rx_kbps: (rt.saturating_sub(pr) as f64 / 1024.0 / dt * 10.0).round() / 10.0,
+                    tx_kbps: (tt.saturating_sub(pt) as f64 / 1024.0 / dt * 10.0).round() / 10.0,
+                    rx_total: *rt,
+                    tx_total: *tt,
+                });
+            }
+            out.sort_by(|a, b| {
+                let ka = a.rx_kbps + a.tx_kbps;
+                let kb = b.rx_kbps + b.tx_kbps;
+                kb.partial_cmp(&ka).unwrap_or(std::cmp::Ordering::Equal)
+            });
+        }
+    }
+    if out.is_empty() {
+        // first call (or too-short window): totals only, zero rates
+        for (name, rt, tt) in snap.ifs.iter() {
+            out.push(IfInfo { name: name.clone(), rx_kbps: 0.0, tx_kbps: 0.0, rx_total: *rt, tx_total: *tt });
+        }
+        out.sort_by(|a, b| (b.rx_total + b.tx_total).cmp(&(a.rx_total + a.tx_total)));
+    }
+    *NET_PREV.lock().unwrap() = Some(snap);
+    (net, out)
 }
 
 /// Compute CPU usage percent since process start (approx).
@@ -225,11 +347,14 @@ pub fn cpu_percent_measure() -> f64 {
 /// runtime; cpu and net samples run concurrently (200ms total, not 400ms).
 async fn sample_hardware() -> HardwareInfo {
     let cpu_f = tokio::task::spawn_blocking(cpu_percent_measure);
-    let net_f = tokio::task::spawn_blocking(read_net);
+    let net_f = tokio::task::spawn_blocking(read_net_all);
     let (mem_total, mem_used) = read_mem();
-    let (cpu, net) = match tokio::join!(cpu_f, net_f) {
+    let (cpu, (net, ifs)) = match tokio::join!(cpu_f, net_f) {
         (Ok(c), Ok(n)) => (c, n),
-        (c, n) => (c.unwrap_or(0.0), n.unwrap_or(NetInfo { rx_kbs: 0.0, tx_kbs: 0.0 })),
+        (c, n) => (
+            c.unwrap_or(0.0),
+            n.unwrap_or((NetInfo { rx_kbs: 0.0, tx_kbs: 0.0 }, Vec::new())),
+        ),
     };
     let mem_percent = if mem_total == 0 {
         0.0
@@ -244,11 +369,245 @@ async fn sample_hardware() -> HardwareInfo {
         disk: read_disk(),
         net,
         cpu_temp: read_cpu_temp(),
+        ifs,
     }
 }
 
 pub async fn get_hardware() -> Json<CasaResult<HardwareInfo>> {
     Json(CasaResult::ok(sample_hardware().await))
+}
+
+/// System identity for the "about" panel (neofetch-style info).
+#[derive(Serialize)]
+pub struct AboutInfo {
+    /// rustasa's own version (compile-time, from CI label/CARGO pkg version)
+    pub rustasa_version: String,
+    /// distro pretty name from /etc/os-release (PRETTY_NAME)
+    pub os: String,
+    /// uname -r kernel release
+    pub kernel: String,
+    /// hardware model (Raspberry Pi / NanoPi etc.), best-effort
+    pub device: String,
+    /// CPU model name from /proc/cpuinfo
+    pub cpu: String,
+    /// logical core count
+    pub ncpu: u32,
+    /// total RAM in bytes
+    pub mem_total: u64,
+    /// boot time of the host, ISO-ish "up since" + uptime seconds
+    pub uptime_secs: u64,
+    /// primary host IP (first non-lo address from /proc/net route + ioctl), best-effort
+    pub host_ip: String,
+    /// docker version string (docker -v), best-effort
+    pub docker_version: String,
+}
+
+/// Compile-time rustasa version: CI injects RUSTASA_VERSION (git tag, e.g. v0.8)
+/// via Dockerfile ENV; local builds fall back to the Cargo package version.
+fn rustasa_version() -> String {
+    let v = match option_env!("RUSTASA_VERSION") {
+        Some(v) if !v.is_empty() && v != "dev" => v.to_string(),
+        _ => env!("CARGO_PKG_VERSION").to_string(),
+    };
+    if v.starts_with('v') { v } else { format!("v{}", v) }
+}
+
+/// Boot time from /proc/stat btime line.
+fn boot_time() -> u64 {
+    let content = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+    for line in content.lines() {
+        if let Some(rest) = line.strip_prefix("btime ") {
+            return rest.trim().parse().unwrap_or(0);
+        }
+    }
+    0
+}
+
+fn uptime_secs() -> u64 {
+    let content = std::fs::read_to_string("/proc/uptime").unwrap_or_default();
+    content
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.parse::<f64>().ok())
+        .map(|f| f as u64)
+        .unwrap_or(0)
+}
+
+/// Best-effort host IP: read /proc/net/route (host mounts), pick the first
+/// default-route interface, then query its address via SIOCGIFADDR.
+fn host_ip() -> String {
+    use std::os::fd::AsRawFd;
+    let route = {
+        let host = "/host/proc/net/route";
+        let own = "/proc/net/route";
+        std::fs::read_to_string(if std::path::Path::new(host).exists() { host } else { own })
+            .unwrap_or_default()
+    };
+    let mut target_if: Option<String> = None;
+    for line in route.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        // iface, destination(00000000 = default), gateway, flags, ...
+        if cols.len() >= 8 && cols[1] == "00000000" {
+            target_if = Some(cols[0].to_string());
+            break;
+        }
+    }
+    let ifname = match target_if {
+        Some(n) => n,
+        None => return String::new(),
+    };
+    // ioctl SIOCGIFADDR
+    #[repr(C)]
+    struct IfReq {
+        name: [u8; 16],
+        addr: IfAddr,
+    }
+    #[repr(C)]
+    union IfAddr {
+        sa_family: u16,
+        pad: [u8; 14],
+        addr_in: SockAddrIn,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct SockAddrIn {
+        sin_family: u16,
+        sin_port: u16,
+        sin_addr: u32,
+        sin_zero: [u8; 8],
+    }
+    let mut req = IfReq {
+        name: [0u8; 16],
+        addr: IfAddr { pad: [0u8; 16] },
+    };
+    let bytes = ifname.as_bytes();
+    if bytes.len() >= 16 {
+        return String::new();
+    }
+    req.name[..bytes.len()].copy_from_slice(bytes);
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
+    if fd < 0 {
+        return String::new();
+    }
+    let ret = unsafe { libc::ioctl(fd, 0x8915, &mut req as *mut IfReq) }; // SIOCGIFADDR
+    let _ = unsafe { libc::close(fd) };
+    if ret != 0 {
+        return String::new();
+    }
+    let a = unsafe { req.addr.addr_in.sin_addr };
+    let ip = format!(
+        "{}.{}.{}.{}",
+        a & 0xff,
+        (a >> 8) & 0xff,
+        (a >> 16) & 0xff,
+        (a >> 24) & 0xff
+    );
+    ip
+}
+
+fn first_line_of(path: &str) -> String {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|c| c.lines().next().map(|s| s.trim().to_string()))
+        .unwrap_or_default()
+}
+
+/// Host /etc/os-release PRETTY_NAME (read via /host when mounted).
+fn os_pretty_name() -> String {
+    for p in ["/host/etc/os-release", "/etc/os-release"] {
+        if let Ok(content) = std::fs::read_to_string(p) {
+            for line in content.lines() {
+                if let Some(v) = line.strip_prefix("PRETTY_NAME=") {
+                    return v.trim_matches('"').to_string();
+                }
+            }
+        }
+    }
+    String::new()
+}
+
+/// CPU model: first "model name" in /proc/cpuinfo.
+fn cpu_model() -> String {
+    let content = std::fs::read_to_string("/host/proc/cpuinfo")
+        .or_else(|_| std::fs::read_to_string("/proc/cpuinfo"))
+        .unwrap_or_default();
+    for line in content.lines() {
+        if let Some(v) = line.strip_prefix("model name") {
+            if let Some(val) = v.trim_start().strip_prefix(':') {
+                return val.trim().to_string();
+            }
+        }
+    }
+    // ARM boards sometimes lack "model name" — fall back to the cpuinfo model
+    for line in content.lines() {
+        if let Some(v) = line.strip_prefix("model") {
+            if let Some(val) = v.trim_start().strip_prefix(':') {
+                return val.trim().to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// Device model: best-effort across vendor paths.
+fn device_model() -> String {
+    const CANDIDATES: [&str; 5] = [
+        "/host/proc/device-tree/model",
+        "/proc/device-tree/model",
+        "/host/sys/firmware/devicetree/base/model",
+        "/sys/firmware/devicetree/base/model",
+        "/sys/devices/virtual/dmi/id/product_name",
+    ];
+    for p in CANDIDATES {
+        if let Ok(s) = std::fs::read_to_string(p) {
+            let t = s.trim_end_matches('\0').trim().to_string();
+            if !t.is_empty() {
+                return t;
+            }
+        }
+    }
+    String::new()
+}
+
+/// GET /v1/about — neofetch-style identity info for the About panel.
+pub async fn get_about() -> Json<CasaResult<AboutInfo>> {
+    let info = tokio::task::spawn_blocking(|| {
+        let kernel = first_line_of("/host/proc/sys/kernel/osrelease")
+            .or_else(|| first_line_of("/proc/sys/kernel/osrelease"))
+            .unwrap_or_default();
+        let docker_version = std::process::Command::new("docker")
+            .arg("-v")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        AboutInfo {
+            rustasa_version: rustasa_version(),
+            os: os_pretty_name(),
+            kernel,
+            device: device_model(),
+            cpu: cpu_model(),
+            ncpu: num_cpus(),
+            mem_total: read_mem().0,
+            uptime_secs: uptime_secs(),
+            host_ip: host_ip(),
+            docker_version,
+        }
+    })
+    .await
+    .unwrap_or(AboutInfo {
+        rustasa_version: rustasa_version(),
+        os: String::new(),
+        kernel: String::new(),
+        device: String::new(),
+        cpu: String::new(),
+        ncpu: 1,
+        mem_total: 0,
+        uptime_secs: 0,
+        host_ip: String::new(),
+        docker_version: String::new(),
+    });
+    Json(CasaResult::ok(info))
 }
 
 /// GET /v1/processes?sort=cpu|ram&limit=12 — per-process usage, aggregated from /proc.
