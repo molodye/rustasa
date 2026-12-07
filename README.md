@@ -3,6 +3,7 @@
 轻量化的 CasaOS 精简版，Rust 单二进制实现。只保留核心功能 + 监控 + Docker 容器面板，不含应用商店 / 在线安装镜像。
 
 **当前版本：v0.9.0** —— WebUI 全面升级为 Material Design 3（MD3）视觉体系，温度监控改为 SSE 实时推送。
+<img width="740" height="380" alt="image" src="https://github.com/user-attachments/assets/0e47a03a-3a55-4675-9fd8-654a56649062" />
 
 ## 功能
 
