@@ -97,6 +97,8 @@ pub fn build_router() -> Router {
         .route("/v1/sys/ssh-login", post(crate::api::ssh::ssh_login))
         .route("/v1/sys/wsssh", get(crate::api::ssh::ws_ssh))
         .route("/v1/hardware", get(crate::api::monitor::get_hardware))
+        .route("/api/temperature/stream", get(crate::api::monitor::temperature_stream))
+        .route("/v1/about", get(crate::api::monitor::get_about))
         .route("/v1/processes", get(crate::api::monitor::get_processes))
         .route("/v1/docker/containers", get(crate::api::docker::list_containers))
         .route("/v1/docker/images", get(crate::api::docker::list_images))
@@ -124,6 +126,10 @@ pub fn build_router() -> Router {
         .route(
             "/v1/docker/containers/:id/update",
             post(crate::api::docker::update_container),
+        )
+        .route(
+            "/v1/docker/images/:id",
+            delete(crate::api::docker::delete_image),
         )
         .fallback_service(
             ServeDir::new("ui").append_index_html_on_directories(true),

@@ -12,6 +12,14 @@ use serde::{Deserialize, Serialize};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::process::{Command, Stdio};
 
+/// ssh hardening/speedup options applied to every invocation.
+const SSH_OPTS: [&str; 8] = [
+    "-o", "ConnectTimeout=5",
+    "-o", "GSSAPIAuthentication=no",
+    "-o", "LogLevel=ERROR",
+    "-o", "UserKnownHostsFile=/dev/null",
+];
+
 #[derive(Deserialize)]
 pub struct SshLoginReq {
     pub username: Option<String>,
@@ -44,7 +52,8 @@ pub async fn ssh_login(Json(body): Json<SshLoginReq>) -> Json<CasaResult<SshLogi
         Command::new("sshpass")
             .arg("-e").env("SSHPASS", &pass)
             .arg("ssh")
-            .args(["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"])
+            .args(SSH_OPTS)
+            .args(["-o", "StrictHostKeyChecking=no"])
             .args(["-p", &port])
             .arg(format!("{}@127.0.0.1", user))
             .arg("true")
@@ -82,7 +91,8 @@ async fn ssh_ws_loop(mut socket: WebSocket, q: WsSshQuery) {
     let mut cmd = Command::new("sshpass");
     cmd.arg("-e").env("SSHPASS", &pass);
     cmd.arg("ssh");
-    cmd.args(["-tt", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"]);
+    cmd.args(SSH_OPTS);
+    cmd.args(["-tt", "-o", "StrictHostKeyChecking=no"]);
     cmd.args(["-p", &port]);
     cmd.arg(format!("{}@127.0.0.1", user));
     cmd.stdin(Stdio::from(stdin));

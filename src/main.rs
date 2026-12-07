@@ -12,6 +12,11 @@ async fn main() {
     init_samba_main();
     ensure_dav_listen();
 
+    // temperature ring-buffer sampler (12s tick, in-memory only, never persisted)
+    tokio::spawn(rustasa::api::monitor::temperature_task());
+    // process tick sampler (5s tick, in-memory only, feeds /v1/processes)
+    tokio::spawn(rustasa::api::monitor::processes_task());
+
     let app: Router = build_router();
     let addr = "0.0.0.0:8084";
 

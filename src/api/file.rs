@@ -219,25 +219,41 @@ pub async fn download(Query(q): Query<ListReq>) -> axum::response::Response {
         Err(_) => return axum::response::Response::builder()
             .status(400).body(axum::body::Body::from("bad path")).unwrap(),
     };
-    // Directory → zip the whole tree. zip 0.6's ZipWriter requires Write+Seek, so a
-    // fully streaming channel approach isn't possible; instead we buffer into memory
-    // with a hard cap (1 GB) to avoid OOM on huge directories.
+    // Directory → zip the whole tree. zip 0.6's ZipWriter requires Write+Seek, so
+    // a fully streaming pipe isn't possible; instead we write the archive to a
+    // temp file (bounded by the 1 GB input cap) and stream it to the client via
+    // ReaderStream. Peak RSS stays at the copy-buffer size (~KBs), so concurrent
+    // large downloads can't OOM the box. The temp file self-deletes after 15 min.
     if path.is_dir() {
         let fname = path.file_name().map(|n| format!("{}.zip", n.to_string_lossy()))
             .unwrap_or_else(|| "folder.zip".to_string());
-        let cap: u64 = 1024 * 1024 * 1024; // 1 GB compressed-output cap
-        return match tokio::task::spawn_blocking(move || zip_dir(&path, cap)).await {
-            Ok(Ok(bytes)) => axum::response::Response::builder()
-                .status(200)
-                .header("Content-Type", "application/zip")
-                .header("Content-Disposition", format!("attachment; filename=\"{}\"", fname.replace('"', "")))
-                .body(axum::body::Body::from(bytes))
-                .unwrap(),
-            Ok(Err(e)) => axum::response::Response::builder()
+        let cap: u64 = 1024 * 1024 * 1024; // 1 GB uncompressed-input cap
+        let result = tokio::task::spawn_blocking(move || zip_dir(&path, cap)).await;
+        let tmp_path = match result {
+            Ok(Ok(p)) => p,
+            Ok(Err(e)) => return axum::response::Response::builder()
                 .status(500).body(axum::body::Body::from(e)).unwrap(),
-            Err(e) => axum::response::Response::builder()
+            Err(e) => return axum::response::Response::builder()
                 .status(500).body(axum::body::Body::from(e.to_string())).unwrap(),
         };
+        let file = match tokio::fs::File::open(&tmp_path).await {
+            Ok(f) => f,
+            Err(e) => return axum::response::Response::builder()
+                .status(500).body(axum::body::Body::from(e.to_string())).unwrap(),
+        };
+        // background cleanup: drop the temp file after 15 min (download surely done)
+        let cleaner = tmp_path.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(900)).await;
+            let _ = tokio::fs::remove_file(&cleaner).await;
+        });
+        let stream = tokio_util::io::ReaderStream::new(file);
+        return axum::response::Response::builder()
+            .status(200)
+            .header("Content-Type", "application/zip")
+            .header("Content-Disposition", format!("attachment; filename=\"{}\"", fname.replace('"', "")))
+            .body(axum::body::Body::from_stream(stream))
+            .unwrap();
     }
     match tokio::fs::File::open(&path).await {
         Ok(f) => {
@@ -251,22 +267,32 @@ pub async fn download(Query(q): Query<ListReq>) -> axum::response::Response {
     }
 }
 
-/// Zip a directory tree into a memory buffer (spawn_blocking context).
+/// Zip a directory tree into a temp file (spawn_blocking context).
 /// `cap` limits total file bytes fed into the archive (uncompressed input).
-/// Deflate output is always <= input, so this cap conservatively prevents
-/// OOM on huge directories. Exceeding it aborts with an error message.
-fn zip_dir(dir: &PathBuf, cap: u64) -> Result<Vec<u8>, String> {
+/// Exceeding it aborts with an error message. Returns the temp file path;
+/// the caller streams it to the client and deletes it afterwards.
+fn zip_dir(dir: &PathBuf, cap: u64) -> Result<PathBuf, String> {
     use std::io::Write;
-    let mut buf: Vec<u8> = Vec::with_capacity(1024 * 1024);
+    let tmp = std::env::temp_dir().join(format!(
+        "rustasa-zip-{}-{}.zip",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
+    ));
     let mut written: u64 = 0;
     {
-        let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+        let f = std::fs::File::create(&tmp).map_err(|e| format!("temp file: {}", e))?;
+        let mut w = zip::ZipWriter::new(f);
         let opts = zip::write::FileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         let base = dir.parent().unwrap_or(dir).to_path_buf();
         let it = WalkDir::new(dir).follow_links(false);
         for entry in it {
             if written > cap {
+                drop(w);
+                let _ = std::fs::remove_file(&tmp);
                 return Err("folder too large to zip (>1GB compressed). Please download subfolders or single files.".into());
             }
             let entry = match entry {
@@ -297,10 +323,11 @@ fn zip_dir(dir: &PathBuf, cap: u64) -> Result<Vec<u8>, String> {
             }
         }
         if w.finish().is_err() {
+            let _ = std::fs::remove_file(&tmp);
             return Err("zip failed".into());
         }
     }
-    Ok(buf)
+    Ok(tmp)
 }
 
 pub async fn upload(
