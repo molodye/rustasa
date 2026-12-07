@@ -42,14 +42,14 @@ impl TempHistory {
     }
     fn push(&self, p: TempPoint) {
         let mut g = self.inner.lock().unwrap();
+        let slot = g.pos;
         if g.buf.len() < TEMP_CAP {
             g.buf.push(p);
-            g.pos = (g.pos + 1) % TEMP_CAP;
-            g.len += 1;
         } else {
-            g.buf[g.pos] = p;
-            g.pos = (g.pos + 1) % TEMP_CAP;
+            g.buf[slot] = p;
         }
+        g.pos = (slot + 1) % TEMP_CAP;
+        g.len = g.buf.len().min(TEMP_CAP);
     }
     /// Chronological snapshot (oldest first).
     fn snapshot(&self) -> Vec<TempPoint> {
@@ -89,6 +89,7 @@ pub async fn temperature_task() {
 /// new points as they land in the ring buffer. Missing sensors → nulls; never crashes.
 pub async fn temperature_stream() -> axum::response::Response {
     use axum::response::sse::{Event, KeepAlive, Sse};
+    use axum::response::IntoResponse;
     use std::convert::Infallible;
 
     #[derive(serde::Serialize)]
@@ -98,7 +99,7 @@ pub async fn temperature_stream() -> axum::response::Response {
         cpu: Option<f64>,
     }
     fn render(p: &TempPoint) -> String {
-        let dto = PointDto { ts: p.ts, cpu: p.cpu, disk: p.disk };
+        let dto = PointDto { ts: p.ts, cpu: p.cpu };
         serde_json::to_string(&dto).unwrap_or_default()
     }
 
@@ -124,7 +125,6 @@ pub async fn temperature_stream() -> axum::response::Response {
 
     Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
 }
-
 #[derive(Serialize)]
 pub struct DiskInfo {
     pub path: String,
@@ -603,7 +603,7 @@ fn host_ip() -> String {
     #[repr(C)]
     union IfAddr {
         sa_family: u16,
-        pad: [u8; 14],
+        pad: [u8; 22],
         addr_in: SockAddrIn,
     }
     #[repr(C)]
@@ -616,7 +616,7 @@ fn host_ip() -> String {
     }
     let mut req = IfReq {
         name: [0u8; 16],
-        addr: IfAddr { pad: [0u8; 16] },
+        addr: IfAddr { pad: [0u8; 22] },
     };
     let bytes = ifname.as_bytes();
     if bytes.len() >= 16 {
@@ -745,8 +745,8 @@ fn host_ip6() -> String {
             continue;
         }
         // pack 4 words of 8 hex chars into a compressed IPv6 string
-        let hex = &cols[0];
-        let segs: Vec<String> = (0..4).map(|i| &hex[i * 8..(i + 1) * 8]).collect();
+        let hex = cols[0];
+        let segs: Vec<&str> = (0..4).map(|i| &hex[i * 8..(i + 1) * 8]).collect();
         // re-split each 8-char word into two 4-char groups
         let mut groups: Vec<String> = Vec::with_capacity(8);
         for s in segs {
