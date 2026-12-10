@@ -257,7 +257,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 .gate-card{position:relative;width:400px;max-width:92vw;background:var(--sc-high);border-radius:var(--sh-xl);box-shadow:var(--elev-3);padding:34px 34px 28px}
 .gate-logo{display:flex;align-items:center;gap:12px;margin-bottom:6px}
 .gate-logo .gl-ico{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#5b9dff,#7c6cff);display:flex;align-items:center;justify-content:center}
-.gate-logo .gl-ico svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.gate-logo .gl-ico svg{width:44px;height:44px;display:block}
 .gate-logo .gl-name{font-size:var(--fs-headline);font-weight:700;letter-spacing:.2px}
 .gate-logo .lb{color:var(--primary)}
 .gate-sub{color:var(--on-surface-variant);font-size:var(--fs-body-md);margin:2px 0 22px}
@@ -569,7 +569,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 <div id="gate">
   <div class="gate-card">
     <div class="gate-logo">
-      <span class="gl-ico"><svg viewBox="0 0 24 24"><path d="M22 44V20h13a9 9 0 0 1 0 18h-7"/><path d="M33 38l9 6"/></svg></span>
+      <span class="gl-ico"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gl-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b9dff"/><stop offset="1" stop-color="#7c6cff"/></linearGradient></defs><rect x="4" y="4" width="56" height="56" rx="14" fill="url(#gl-g)"/><path d="M22 44V20h13a9 9 0 0 1 0 18h-7" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 38l9 6" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg></span>
       <span class="gl-name"><span>Rusta</span><span class="lb">sa</span></span>
     </div>
     <div class="gate-sub" id="gate-sub">欢迎回来，登录以继续</div>
