@@ -72,9 +72,33 @@ fn save_credentials(c: &Credentials) -> Result<(), String> {
 /// A lock directory (mkdir is atomic on all filesystems) serializes concurrent
 /// inits so a race can't produce two "first" accounts.
 pub fn init_credentials(username: &str, password: &str) -> Result<(), String> {
+    // Parent dir must exist BEFORE the lock mkdir: on a fresh container/volume
+    // /var/lib/rustasa does not exist yet, create_dir failed with ENOENT, and
+    // that used to surface as the misleading "已有初始化正在进行" while auth.json
+    // was never written (refresh kept showing the setup page forever).
+    if let Some(dir) = std::path::Path::new(AUTH_FILE).parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("创建数据目录失败: {}", e))?;
+    }
     let lock = format!("{}.init-lock", AUTH_FILE);
-    if std::fs::create_dir(&lock).is_err() {
-        return Err("已有初始化正在进行，请刷新页面".into());
+    if let Err(e) = std::fs::create_dir(&lock) {
+        if e.kind() != std::io::ErrorKind::AlreadyExists {
+            return Err(format!("初始化失败: {}", e));
+        }
+        // Lock already present: either a live init, or a stale one left behind
+        // by a crash/kill between create and remove (that would block setup
+        // forever). Steal it only when clearly old — argon2 hashing takes
+        // seconds, so a lock younger than 120s means a real concurrent init.
+        let age = std::fs::metadata(&lock)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if age < 120 {
+            return Err("已有初始化正在进行，请刷新页面".into());
+        }
+        let _ = std::fs::remove_dir(&lock);
+        std::fs::create_dir(&lock).map_err(|e| format!("初始化失败: {}", e))?;
     }
     let result = (|| {
         if load_credentials().is_some() {
