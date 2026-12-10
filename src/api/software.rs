@@ -18,6 +18,7 @@
 //!     (/host/proc/*/comm + /proc/<pid>/stat starttime), then attribute listening
 //!     sockets from /proc/net/tcp|udp via /proc/<pid>/fd socket inodes.
 use serde::Serialize;
+use axum::Json;
 
 const DPKG_STATUS: [&str; 2] = [
     "/host/var/lib/dpkg/status",
@@ -96,7 +97,8 @@ fn fmt_size_kb(kb: u64) -> String {
     }
 }
 
-struct DpkgEntry {
+#[derive(Serialize, Clone)]
+pub struct DpkgEntry {
     pkg: String,
     desc: String,
     version: String,
@@ -229,18 +231,18 @@ const UNIT_ALIASES: &[(&str, &str)] = &[
     ("rsync", "rsync.service"),
 ];
 
-static UNIT_CACHE: std::sync::Mutex<std::collections::HashMap<String, String>> =
-    std::sync::Mutex::new(std::collections::HashMap::new());
+// Vec-based (const-safe): (pkg, unit). The unit set is small and static.
+static UNIT_CACHE: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 
 fn find_unit(pkg: &str) -> String {
     {
         let c = UNIT_CACHE.lock().unwrap();
-        if let Some(u) = c.get(pkg) {
+        if let Some((_, u)) = c.iter().find(|(k, _)| k == pkg) {
             return u.clone();
         }
     }
     let found = find_unit_uncached(pkg);
-    UNIT_CACHE.lock().unwrap().insert(pkg.to_string(), found.clone());
+    UNIT_CACHE.lock().unwrap().push((pkg.to_string(), found.clone()));
     found
 }
 
@@ -518,9 +520,9 @@ pub fn read_software() -> SoftwareList {
             name: e.pkg.clone(),
             unit: find_unit(&e.pkg),
             webui_port: webui_port_for(&e.pkg, &ports),
-            pkg: e.pkg,
+            pkg: e.pkg.clone(),
             desc: e.desc.lines().next().unwrap_or("").to_string(),
-            version: e.version,
+            version: e.version.clone(),
             size: fmt_size_kb(e.installed_size_kb),
             installed_at: install_time(&e.pkg),
             running,

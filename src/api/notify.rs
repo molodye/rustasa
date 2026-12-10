@@ -116,18 +116,22 @@ pub fn mark_expected(target_kind: &str, target: &str) {
 pub fn mark_expected_for(target_kind: &str, target: &str, secs: u64) {
     let key = format!("{}:{}", target_kind, target);
     let mut g = EXPECTED.lock().unwrap();
-    g.insert(key, now() + secs as i64);
-    g.retain(|_, until| *until > now());
+    if let Some(e) = g.iter_mut().find(|(k, _)| k == &key) {
+        e.1 = now() + secs as i64;
+    } else {
+        g.push((key, now() + secs as i64));
+    }
+    g.retain(|(_, until)| *until > now());
 }
 
-static EXPECTED: std::sync::Mutex<std::collections::HashMap<String, i64>> =
-    std::sync::Mutex::new(std::collections::HashMap::new());
+// Vec-based (const-safe): (key, locked_until). Tiny counts, linear scan fine.
+static EXPECTED: std::sync::Mutex<Vec<(String, i64)>> = std::sync::Mutex::new(Vec::new());
 
 fn is_expected(target_kind: &str, target: &str) -> bool {
     let key = format!("{}:{}", target_kind, target);
     let mut g = EXPECTED.lock().unwrap();
-    g.retain(|_, until| *until > now());
-    g.contains_key(&key)
+    g.retain(|(_, until)| *until > now());
+    g.iter().any(|(k, _)| k == &key)
 }
 
 /// Debounced persistence: mark dirty and let the sampler flush at most once
@@ -187,13 +191,14 @@ fn push_event(kind: &str, target_kind: &str, target: &str, detail: Vec<String>) 
 // ============ state sampling (one tick, 30s) ============
 
 struct LastState {
-    /// "container:name"|"software:pkg" -> running
-    states: std::collections::HashMap<String, bool>,
+    /// ("container:name"|"software:pkg", running) — Vec keeps the static
+    /// initializer const-safe (HashMap::new is not callable in const context)
+    states: Vec<(String, bool)>,
     boot_done: bool,
 }
 
 static LAST: std::sync::Mutex<LastState> = std::sync::Mutex::new(LastState {
-    states: std::collections::HashMap::new(),
+    states: Vec::new(),
     boot_done: false,
 });
 
@@ -218,7 +223,7 @@ pub async fn sampler_tick() {
 }
 
 fn collect_once() {
-    let mut states: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+    let mut states: Vec<(String, bool)> = Vec::new();
 
     // --- containers (docker ps once per tick) ---
     let out = std::process::Command::new("docker")
@@ -234,14 +239,16 @@ fn collect_once() {
                 continue;
             }
             let running = st == "running";
-            states.insert(format!("container:{}", name), running);
+            states.retain(|(k, _)| k != &format!("container:{}", name));
+            states.push((format!("container:{}", name), running));
         }
     }
 
     // --- host software: binaries alive? (single /host/proc pass) ---
     let sw = crate::api::software::read_software();
     for item in &sw.items {
-        states.insert(format!("software:{}", item.pkg), item.running);
+        states.retain(|(k, _)| k != &format!("software:{}", item.pkg));
+        states.push((format!("software:{}", item.pkg), item.running));
     }
 
     // --- diff against last tick ---
@@ -250,13 +257,14 @@ fn collect_once() {
         let mut g = LAST.lock().unwrap();
         let first = !g.boot_done;
         for (k, cur) in &states {
-            match g.states.get(k) {
+            let prev = g.states.iter().find(|(pk, _)| pk == k).map(|(_, v)| *v);
+            match prev {
                 None => {
                     if !first {
                         continue; // newly appeared target: seed, don't alarm
                     }
                 }
-                Some(prev) if *prev != *cur => {
+                Some(pv) if pv != *cur => {
                     let kind = if *cur { "recover" } else { "crash" };
                     let (tk, name) = k.split_once(':').unwrap_or((k, k));
                     if kind == "crash" && is_expected(tk, name) {
@@ -337,11 +345,11 @@ pub async fn notif_stream() -> axum::response::Response {
             match tokio::time::timeout(std::time::Duration::from_secs(15), rx.recv()).await {
                 Ok(Some(payload)) => {
                     let ev = Event::default().event("notif").data(payload);
-                    Some((ev, (rx, Vec::new(), last_poll)))
+                    Some((Ok::<_, Infallible>(ev), (rx, Vec::new(), last_poll)))
                 }
                 _ => {
                     let ev = Event::default().event("ping").data("{}");
-                    Some((ev, (rx, Vec::new(), last_poll)))
+                    Some((Ok::<_, Infallible>(ev), (rx, Vec::new(), last_poll)))
                 }
             }
         },
@@ -390,7 +398,7 @@ pub async fn notif_read(headers: HeaderMap, Json(body): Json<ReadReq>) -> Json<c
                 e.read = true;
             }
         }
-        save_disk(&g.events);
+        queue_save();
     }
     Json(crate::state::Result::ok("ok"))
 }
@@ -403,7 +411,7 @@ pub async fn notif_clear(headers: HeaderMap) -> Json<crate::state::Result<String
     {
         let mut g = STORE.lock().unwrap();
         g.events.clear();
-        save_disk(&g.events);
+        queue_save();
     }
     Json(crate::state::Result::ok("ok"))
 }
