@@ -249,8 +249,9 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 .detail-tbl tr:last-child td{border-bottom:none}
 
 /* ============ 认证门屏（初始化 / 登录，MD3 全屏卡片） ============ */
-#gate{position:fixed;inset:0;z-index:400;display:none;align-items:center;justify-content:center;background:var(--surface)}
+#gate{position:fixed;inset:0;z-index:400;display:flex;align-items:center;justify-content:center;background:var(--surface)}
 #gate.show{display:flex}
+#gate.hidden{display:none}
 #gate::before{content:"";position:absolute;inset:0;background:
   radial-gradient(560px 420px at 18% 12%,var(--primary-container),transparent 62%),
   radial-gradient(520px 400px at 84% 88%,var(--tertiary-container),transparent 60%);opacity:.34;pointer-events:none}
@@ -565,7 +566,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
   </div></div>
 </div>
 
-<!-- ===== 认证门屏（首启初始化 / 登录） ===== -->
+<!-- ===== 认证门屏（首启初始化 / 登录）—— 默认显示，加载确认后再放行，避免主界面裸奔 ===== -->
 <div id="gate">
   <div class="gate-card">
     <div class="gate-logo">
@@ -1524,14 +1525,16 @@ function enterGate(mode){
     ?'忘记密码？在宿主机执行 <code>docker exec -it rustasa rustasa reset-password</code> 即可重置。'
     :'忘记密码？在宿主机执行 <code>docker exec -it rustasa rustasa reset-password</code>';
   showGateErr('');
+  $('#gate').classList.remove('hidden');
   $('#gate').classList.add('show');
   $('#gate-user').focus();
 }
-function hideGate(){$('#gate').classList.remove('show')}
+function hideGate(){$('#gate').classList.add('hidden')}
 function gateSubmit(){
+  var btn=$('#gate-btn');if(btn.disabled)return; // 防双击/Enter 连发：并发 init 会撞锁，报"已有初始化正在进行"
   var u=$('#gate-user').value.trim(),p=$('#gate-pass').value;
   if(!u||!p){showGateErr('请输入用户名和密码');return}
-  var btn=$('#gate-btn');btn.disabled=true;
+  btn.disabled=true;
   var url=gateMode==='setup'?'/v1/auth/init':'/v1/auth/login';
   fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})})
     .then(function(r){return r.json().catch(function(){return{}}).then(function(j){return{code:r.status,j:j}})})
@@ -1551,7 +1554,7 @@ $('#gate-user').addEventListener('keydown',function(e){if(e.key==='Enter')$('#ga
 
 /* 任一 API 401 → 回登录门。api() 与裸 fetch 的数据端点统一走这里 */
 function handle401(){
-  if(!$('#gate').classList.contains('show')){enterGate('login');toast('会话已过期，请重新登录','err')}
+  if($('#gate').classList.contains('hidden')){enterGate('login');toast('会话已过期，请重新登录','err')}
 }
 (function(){
   var orig=window.api;
@@ -1868,6 +1871,7 @@ function bootApp(){
   fetch('/v1/auth/whoami').then(function(r){return r.json()}).then(function(j){
     if(j&&j.success===200&&j.data){setUserChip(j.data.username)}
     else{enterGate('login');return}
+    hideGate(); // 已有有效会话：这次调用来自 whoami 放行路径，收起门屏
     if(booted){refreshHw();return} // 已启动过（如会话过期后重新登录）：不重复挂定时器
     booted=true;
     loadShares();
@@ -1879,7 +1883,7 @@ function bootApp(){
     refreshNotif();
   }).catch(function(){enterGate('login')});
 }
-/* 门控：先问账号是否初始化，再放行主界面 */
+/* 门控：门屏默认已显示；先问账号是否初始化，再决定创建/登录或放行主界面 */
 fetch('/v1/auth/state').then(function(r){return r.json()}).then(function(j){
   var inited=j&&j.success===200&&j.data&&j.data.initialized;
   if(!inited){enterGate('setup');return}
@@ -1888,10 +1892,11 @@ fetch('/v1/auth/state').then(function(r){return r.json()}).then(function(j){
     else{enterGate('login')}
   }).catch(function(){enterGate('login')});
 }).catch(function(){
-  /* 后端不可达：也进门屏，让用户看到明确错误而不是裸界面 */
+  /* 后端不可达：门屏本来就开着，补一条明确错误而不是裸界面 */
   enterGate('login');
   showGateErr('无法连接后端服务，请确认容器正在运行');
 });
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"f836d0248f314530966414d8b834797e","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
