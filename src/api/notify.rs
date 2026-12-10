@@ -158,7 +158,7 @@ fn push_event(kind: &str, target_kind: &str, target: &str, detail: Vec<String>) 
     if let Some(e) = g
         .events
         .iter_mut()
-        .find(|e| e.kind == kind && e.target_kind == target_kind && e.target == target && t - e.ts < COLLAPSE_SECS)
+        .find(|e| e.kind == kind && e.target_kind == target_kind && e.target == target && t - e.ts < COLLAPSE_SECS as i64)
     {
         e.count += 1;
         e.ts = t;
@@ -400,7 +400,7 @@ pub async fn notif_read(headers: HeaderMap, Json(body): Json<ReadReq>) -> Json<c
         }
         queue_save();
     }
-    Json(crate::state::Result::ok("ok"))
+    Json(crate::state::Result::ok("ok".into()))
 }
 
 /// POST /v1/notifications/clear — delete all history.
@@ -413,5 +413,5 @@ pub async fn notif_clear(headers: HeaderMap) -> Json<crate::state::Result<String
         g.events.clear();
         queue_save();
     }
-    Json(crate::state::Result::ok("ok"))
+    Json(crate::state::Result::ok("ok".into()))
 }

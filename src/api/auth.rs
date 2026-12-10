@@ -224,7 +224,8 @@ static FAILS: std::sync::Mutex<Vec<(String, u32, u64, u64)>> =
 fn ip_locked(ip: &str) -> bool {
     let mut g = FAILS.lock().unwrap();
     let t = now();
-    g.retain(|(_, wstart, _, locked_until)| {
+    // tuple = (ip, count:u32, window_start:u64, locked_until:u64)
+    g.retain(|(_, _count, wstart, locked_until)| {
         *locked_until > t || t.saturating_sub(*wstart) < FAIL_WINDOW_SECS
     });
     g.iter()
