@@ -3,7 +3,7 @@
 轻量化的 CasaOS 精简版，Rust 单二进制实现。只保留核心功能 + 监控 + Docker 容器面板，不含应用商店 / 在线安装镜像。
 
 **当前版本：v0.10.0** —— 新增**单用户账号体系**（首启初始化 / 登录 / 修改密码 / CLI 重置自救）、**软件管理面板**（宿主机直装软件的清单、状态与启停）与**通知中心**（崩溃/恢复实时提醒）。
-![Uploading image.png…]()
+<img width="2193" height="1134" alt="image" src="https://github.com/user-attachments/assets/eb22d19e-203d-4f9e-98eb-a35de16b2e1c" />
 
 
 ## 功能
