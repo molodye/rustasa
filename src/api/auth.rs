@@ -77,11 +77,16 @@ pub fn init_credentials(username: &str, password: &str) -> Result<(), String> {
     // that used to surface as the misleading "已有初始化正在进行" while auth.json
     // was never written (refresh kept showing the setup page forever).
     if let Some(dir) = std::path::Path::new(AUTH_FILE).parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("创建数据目录失败: {}", e))?;
+        std::fs::create_dir_all(dir).map_err(|e| {
+            let msg = format!("创建数据目录失败: {}", e);
+            tracing::warn!("auth_init: {}", &msg);
+            msg
+        })?;
     }
     let lock = format!("{}.init-lock", AUTH_FILE);
     if let Err(e) = std::fs::create_dir(&lock) {
         if e.kind() != std::io::ErrorKind::AlreadyExists {
+            tracing::warn!("auth_init: lock mkdir failed: {}", e);
             return Err(format!("初始化失败: {}", e));
         }
         // Lock already present: either a live init, or a stale one left behind
@@ -95,6 +100,7 @@ pub fn init_credentials(username: &str, password: &str) -> Result<(), String> {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         if age < 120 {
+            tracing::warn!("auth_init: concurrent init detected (lock age {}s)", age);
             return Err("已有初始化正在进行，请刷新页面".into());
         }
         let _ = std::fs::remove_dir(&lock);
@@ -111,6 +117,9 @@ pub fn init_credentials(username: &str, password: &str) -> Result<(), String> {
         save_credentials(&cred)
     })();
     let _ = std::fs::remove_dir(&lock);
+    if let Err(ref e) = result {
+        tracing::warn!("auth_init: credentials write failed: {}", e);
+    }
     result
 }
 
@@ -384,15 +393,25 @@ pub async fn auth_state() -> Json<crate::state::Result<serde_json::Value>> {
 /// POST /v1/auth/init — create the first (and only) account AND log the creator
 /// in (session cookie in the same response): the setup button says "创建账号并登录".
 pub async fn auth_init(Json(body): Json<InitReq>) -> Response {
+    tracing::info!(
+        "auth_init: username={:?} pass_len={}",
+        body.username,
+        body.password.len()
+    );
     if let Err(e) = validate_password(&body.password) {
+        tracing::warn!("auth_init rejected: {}", e);
         return json_err(StatusCode::BAD_REQUEST, &e);
     }
     let username = match sanitize_username(&body.username) {
         Ok(u) => u,
-        Err(e) => return json_err(StatusCode::BAD_REQUEST, &e),
+        Err(e) => {
+            tracing::warn!("auth_init rejected: {}", e);
+            return json_err(StatusCode::BAD_REQUEST, &e);
+        }
     };
     match init_credentials(&body.username, &body.password) {
         Ok(()) => {
+            tracing::info!("auth_init: account '{}' created", username);
             let token = session_create(&username);
             let cookie = format!(
                 "{}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
@@ -404,7 +423,10 @@ pub async fn auth_init(Json(body): Json<InitReq>) -> Response {
             )
                 .into_response()
         }
-        Err(e) => json_err(StatusCode::CONFLICT, &e),
+        Err(e) => {
+            tracing::warn!("auth_init FAILED: {}", e);
+            json_err(StatusCode::CONFLICT, &e)
+        }
     }
 }
 
