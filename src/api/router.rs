@@ -1,11 +1,35 @@
 use axum::{
     Router,
-    extract::DefaultBodyLimit,
+    extract::{DefaultBodyLimit, Request},
+    http::HeaderMap,
+    middleware::{self, Next},
+    response::Response as AxumResponse,
     routing::{delete, get, post},
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tower_http::services::ServeDir;
+
+/// Auth middleware: every /v1/* route except the auth handshake requires a
+/// valid session cookie. SSE and WebSocket routes are protected too.
+async fn auth_guard(
+    headers: HeaderMap,
+    req: Request,
+    next: Next,
+) -> AxumResponse {
+    // public endpoints: the auth handshake itself
+    let path = req.uri().path();
+    const PUBLIC: [&str; 4] = ["/v1/auth/state", "/v1/auth/init", "/v1/auth/login", "/v1/auth/logout"];
+    // everything under /v1/* AND the SSE stream (cookie flows via EventSource) is protected
+    let protected = path.starts_with("/v1/") || path == "/api/temperature/stream";
+    if !protected || PUBLIC.contains(&path) {
+        return next.run(req).await;
+    }
+    match crate::api::auth::guard(&headers) {
+        Ok(_) => next.run(req).await,
+        Err(resp) => resp,
+    }
+}
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -131,6 +155,29 @@ pub fn build_router() -> Router {
             "/v1/docker/images/:id",
             delete(crate::api::docker::delete_image),
         )
+        .route("/v1/auth/state", get(crate::api::auth::auth_state))
+        .route("/v1/auth/init", post(crate::api::auth::auth_init))
+        .route("/v1/auth/login", post(crate::api::auth::auth_login))
+        .route("/v1/auth/logout", post(crate::api::auth::auth_logout))
+        .route("/v1/auth/change", post(crate::api::auth::auth_change))
+        .route("/v1/auth/whoami", get(crate::api::auth::auth_whoami))
+        .route("/v1/notifications", get(crate::api::notify::notif_list))
+        .route("/v1/notifications/read", post(crate::api::notify::notif_read))
+        .route("/v1/notifications/clear", post(crate::api::notify::notif_clear))
+        .route(
+            "/v1/notifications/stream",
+            get(crate::api::notify::notif_stream),
+        )
+        .route("/v1/software", get(crate::api::software::list_software))
+        .route(
+            "/v1/software/:pkg/detail",
+            get(crate::api::software::software_detail),
+        )
+        .route(
+            "/v1/software/:pkg/:action",
+            post(crate::api::software::software_action),
+        )
+        .layer(middleware::from_fn(auth_guard))
         .fallback_service(
             ServeDir::new("ui").append_index_html_on_directories(true),
         )

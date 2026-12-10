@@ -69,6 +69,9 @@ pub async fn inspect_container(Path(id): Path<String>) -> Json<CasaResult<serde_
 
 
 pub async fn start_container(Path(id): Path<String>) -> Json<CasaResult<String>> {
+    // resolve the container name so the crash-monitor can suppress its alarm
+    let name = container_name_of(&id);
+    crate::api::notify::mark_expected("container", &name);
     let ok = std::process::Command::new("docker")
         .args(["start", &id])
         .output()
@@ -82,6 +85,8 @@ pub async fn start_container(Path(id): Path<String>) -> Json<CasaResult<String>>
 }
 
 pub async fn stop_container(Path(id): Path<String>) -> Json<CasaResult<String>> {
+    let name = container_name_of(&id);
+    crate::api::notify::mark_expected("container", &name);
     let ok = std::process::Command::new("docker")
         .args(["stop", &id])
         .output()
@@ -95,6 +100,8 @@ pub async fn stop_container(Path(id): Path<String>) -> Json<CasaResult<String>> 
 }
 
 pub async fn restart_container(Path(id): Path<String>) -> Json<CasaResult<String>> {
+    let name = container_name_of(&id);
+    crate::api::notify::mark_expected("container", &name);
     let ok = std::process::Command::new("docker")
         .args(["restart", &id])
         .output()
@@ -104,6 +111,20 @@ pub async fn restart_container(Path(id): Path<String>) -> Json<CasaResult<String
         Json(CasaResult::ok("restarted".into()))
     } else {
         Json(CasaResult::err(500, "restart failed"))
+    }
+}
+
+/// Resolve a container id (prefix ok) to its name for the notification center.
+fn container_name_of(id: &str) -> String {
+    let out = std::process::Command::new("docker")
+        .args(["inspect", "--format", "{{.Name}}", id])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .trim()
+            .trim_start_matches('/')
+            .to_string(),
+        _ => id.to_string(),
     }
 }
 
@@ -126,6 +147,9 @@ pub async fn update_container(Path(id): Path<String>) -> Json<CasaResult<UpdateR
             .to_string(),
         _ => return Json(CasaResult::err(500, "cannot inspect container")),
     };
+    // watchtower stops/recreates the container — suppress the crash alarm for
+    // the whole pull+recreate duration
+    crate::api::notify::mark_expected_for("container", &name, 600);
     if name.is_empty() {
         return Json(CasaResult::err(500, "container name is empty"));
     }

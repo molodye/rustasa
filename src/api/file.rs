@@ -293,7 +293,7 @@ fn zip_dir(dir: &PathBuf, cap: u64) -> Result<PathBuf, String> {
             if written > cap {
                 drop(w);
                 let _ = std::fs::remove_file(&tmp);
-                return Err("folder too large to zip (>1GB compressed). Please download subfolders or single files.".into());
+                return Err("folder too large to zip (>1GB uncompressed). Please download subfolders or single files.".into());
             }
             let entry = match entry {
                 Ok(e) => e,
@@ -308,7 +308,19 @@ fn zip_dir(dir: &PathBuf, cap: u64) -> Result<PathBuf, String> {
                 if w.add_directory(&rels, opts).is_err() {
                     continue;
                 }
+            } else if entry.file_type().is_dir() {
+                if w.add_directory(&rels, opts).is_err() {
+                    continue;
+                }
             } else {
+                // pre-check the file size: a single huge file must not slip past
+                // the cap (the old code only checked BETWEEN entries)
+                let flen = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                if written.saturating_add(flen) > cap {
+                    drop(w);
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err("folder too large to zip (>1GB uncompressed). Please download subfolders or single files.".into());
+                }
                 let mut f = match std::fs::File::open(entry.path()) {
                     Ok(f) => f,
                     Err(_) => continue,
@@ -317,7 +329,14 @@ fn zip_dir(dir: &PathBuf, cap: u64) -> Result<PathBuf, String> {
                     continue;
                 }
                 match std::io::copy(&mut f, &mut w) {
-                    Ok(n) => written += n,
+                    Ok(n) => {
+                        written += n;
+                        if written > cap {
+                            drop(w);
+                            let _ = std::fs::remove_file(&tmp);
+                            return Err("folder too large to zip (>1GB uncompressed). Please download subfolders or single files.".into());
+                        }
+                    }
                     Err(_) => continue,
                 }
             }

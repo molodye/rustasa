@@ -248,6 +248,94 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 .detail-tbl td.k{width:112px;color:var(--on-surface-variant);font-weight:600;white-space:nowrap}
 .detail-tbl tr:last-child td{border-bottom:none}
 
+/* ============ 认证门屏（初始化 / 登录，MD3 全屏卡片） ============ */
+#gate{position:fixed;inset:0;z-index:400;display:none;align-items:center;justify-content:center;background:var(--surface)}
+#gate.show{display:flex}
+#gate::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(560px 420px at 18% 12%,var(--primary-container),transparent 62%),
+  radial-gradient(520px 400px at 84% 88%,var(--tertiary-container),transparent 60%);opacity:.34;pointer-events:none}
+.gate-card{position:relative;width:400px;max-width:92vw;background:var(--sc-high);border-radius:var(--sh-xl);box-shadow:var(--elev-3);padding:34px 34px 28px}
+.gate-logo{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.gate-logo .gl-ico{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#5b9dff,#7c6cff);display:flex;align-items:center;justify-content:center}
+.gate-logo .gl-ico svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.gate-logo .gl-name{font-size:var(--fs-headline);font-weight:700;letter-spacing:.2px}
+.gate-logo .lb{color:var(--primary)}
+.gate-sub{color:var(--on-surface-variant);font-size:var(--fs-body-md);margin:2px 0 22px}
+.gate-card label{display:block;font-size:var(--fs-label-lg);color:var(--on-surface-variant);margin:14px 0 5px}
+.gate-card input{width:100%;margin:0}
+.gate-card .btn{width:100%;justify-content:center;margin-top:22px}
+.gate-hint{font-size:var(--fs-label-lg);color:var(--on-surface-variant);margin-top:14px;line-height:1.6}
+.gate-hint code{color:var(--primary);font-size:var(--fs-label-md)}
+.gate-err{display:none;background:var(--error-container);color:var(--on-error-container);border-radius:var(--sh-md);padding:9px 14px;font-size:var(--fs-label-lg);margin-top:14px}
+.gate-err.show{display:block}
+
+/* ============ 顶栏用户菜单 ============ */
+#user-chip{display:flex;align-items:center;gap:7px;padding:5px 12px 5px 6px;border-radius:var(--sh-full);cursor:pointer;color:var(--on-surface-variant);font-size:var(--fs-label-lg);font-weight:500;transition:.14s;position:relative}
+#user-chip:hover{background:var(--state)}
+#user-chip .uc-av{width:28px;height:28px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+#user-menu{position:fixed;z-index:260;background:var(--sc-high);border-radius:var(--sh-md);box-shadow:var(--elev-2);padding:8px 0;min-width:200px;display:none}
+#user-menu.show{display:block}
+#user-menu .um-head{padding:6px 16px 8px;border-bottom:1px solid var(--outline-variant);margin-bottom:6px}
+#user-menu .um-head .um-name{font-weight:600;color:var(--on-surface)}
+#user-menu .um-head .um-sub{font-size:var(--fs-label-md);color:var(--on-surface-variant)}
+#user-menu button{display:flex;align-items:center;gap:10px;width:100%;border:none;background:transparent;color:var(--on-surface);font:inherit;font-size:var(--fs-label-lg);padding:10px 16px;cursor:pointer;text-align:left}
+#user-menu button:hover{background:var(--state)}
+
+/* ============ 软件一览（只读面板） ============ */
+#sw-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.sw-row{display:flex;align-items:center;gap:14px;padding:13px 18px;background:var(--sc-low);border-radius:var(--sh-md);cursor:pointer;transition:.14s;border:1px solid transparent}
+.sw-row:hover{background:var(--sc-high);box-shadow:var(--elev-1);border-color:var(--outline-variant)}
+.sw-row .sw-ico{width:40px;height:40px;border-radius:var(--sh-md);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sw-row .sw-ico svg{width:21px;height:21px}
+.sw-row .sw-ico.on{background:var(--primary-container);color:var(--on-primary-container)}
+.sw-row .sw-ico.off{background:var(--sc);color:var(--on-surface-variant)}
+.sw-row .sw-main{flex:1;min-width:0}
+.sw-row .sw-name{font-weight:600;color:var(--on-surface);display:flex;align-items:center;gap:8px}
+.sw-row .sw-desc{font-size:var(--fs-label-lg);color:var(--on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.sw-row .sw-state{display:flex;align-items:center;gap:6px;font-size:var(--fs-label-lg);flex-shrink:0}
+.sw-row .sw-state .dot{width:8px;height:8px;border-radius:50%}
+.sw-row .sw-state.ok{color:var(--success)}
+.sw-row .sw-state.ok .dot{background:var(--success)}
+.sw-row .sw-state.mut{color:var(--on-surface-variant)}
+.sw-row .sw-state.mut .dot{background:var(--outline)}
+.sw-btns{display:flex;align-items:center;gap:0;flex-shrink:0}
+.sw-btns .btn{height:32px;padding:0 10px;font-size:var(--fs-label-md)}
+.sw-detail-tbl{width:100%;border-collapse:collapse}
+.sw-detail-tbl td{padding:9px 0;border-bottom:1px solid var(--outline-variant);vertical-align:top;font-size:var(--fs-body-md)}
+.sw-detail-tbl td.k{width:96px;color:var(--on-surface-variant);white-space:nowrap}
+.sw-detail-tbl tr:last-child td{border-bottom:none}
+.sw-port{display:inline-flex;align-items:center;gap:5px;background:var(--sc);border-radius:var(--sh-full);padding:3px 11px;margin:2px 6px 2px 0;font-size:var(--fs-label-lg)}
+.sw-port .ico{width:13px;height:13px}
+.sw-port .sw-ph{font-style:normal;color:var(--on-surface-variant);font-size:var(--fs-label-md);margin-left:2px}
+
+/* ============ 通知中心（铃铛 + 报警/历史双模式抽屉） ============ */
+#notif-btn{display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;color:var(--on-surface-variant);transition:.14s;border-radius:var(--sh-full);width:34px;height:34px}
+#notif-btn:hover{background:var(--state);color:var(--on-surface)}
+#notif-btn .ico{width:19px;height:19px}
+#notif-badge{position:absolute;top:2px;right:0;min-width:16px;height:16px;border-radius:var(--sh-full);background:var(--error);color:var(--on-error);font-size:10px;font-weight:700;display:none;align-items:center;justify-content:center;padding:0 4px;line-height:16px}
+#notif-badge.show{display:flex}
+#notif-drawer{position:fixed;top:16px;bottom:16px;right:16px;width:344px;background:var(--sc-high);border-radius:var(--sh-lg);box-shadow:var(--elev-3);z-index:230;transform:translateX(calc(100% + 24px));transition:transform .22s cubic-bezier(.2,0,0,1);display:flex;flex-direction:column}
+#notif-drawer.show{transform:none}
+#notif-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px;font-size:var(--fs-title-lg);font-weight:600}
+#notif-head .nh-tools{display:flex;align-items:center;gap:2px}
+#notif-body{flex:1;overflow:auto;padding:0 12px 12px}
+.nf-item{display:flex;gap:12px;align-items:flex-start;padding:12px 10px;border-radius:var(--sh-md);cursor:pointer;transition:.14s}
+.nf-item:hover{background:var(--state)}
+.nf-item .nf-ico{width:34px;height:34px;border-radius:var(--sh-md);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.nf-item .nf-ico.crash{background:var(--error-container);color:var(--on-error-container)}
+.nf-item .nf-ico.recover{background:var(--success-container);color:var(--on-success-container)}
+.nf-item .nf-ico .ico{width:18px;height:18px}
+.nf-item .nf-main{flex:1;min-width:0}
+.nf-item .nf-title{font-weight:600;color:var(--on-surface);display:flex;align-items:center;gap:6px}
+.nf-item .nf-title .nf-unread{width:7px;height:7px;border-radius:50%;background:var(--primary);flex-shrink:0}
+.nf-item .nf-sub{font-size:var(--fs-label-lg);color:var(--on-surface-variant);margin-top:2px}
+.nf-item .nf-time{font-size:var(--fs-label-md);color:var(--on-surface-variant);flex-shrink:0;margin-top:2px}
+.nf-detail{padding:6px 10px 10px 56px}
+.nf-detail .nf-dline{font-size:var(--fs-body-md);color:var(--on-surface-variant);padding:3px 0}
+.nf-empty{padding:40px 0;text-align:center;color:var(--on-surface-variant);font-size:var(--fs-label-lg)}
+.nf-alert-actions{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--outline-variant)}
+.nf-alert-actions .btn{flex:1;justify-content:center}
+
 /* ============ Modal / Snackbar / Menu ============ */
 #modal{position:fixed;inset:0;background:var(--scrim);display:none;align-items:center;justify-content:center;z-index:250}
 #modal.show{display:flex}
@@ -335,6 +423,13 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6h12M8.5 12h12M8.5 18h12"/><circle cx="4.3" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.3" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.3" cy="18" r="1.1" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h0a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h0a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v0a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4L19 12z"/></symbol>
+  <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13v7M13 16.5h7"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.7"/><path d="M4.8 19.5c1.1-3.4 3.9-5.2 7.2-5.2s6.1 1.8 7.2 5.2"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14.5 4.5h-8v15h8"/><path d="M10.5 12h9.5M17 8.5l3.2 3.5-3.2 3.5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14.5" r="3.8"/><path d="M11 11.8L20 3M16.2 7l2.6 2.6M13.4 9.8l2.2 2.2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 3.5a6 6 0 0 1 6 6v3.2l1.8 3.3a.9.9 0 0 1-.8 1.4H5a.9.9 0 0 1-.8-1.4L6 12.7V9.5a6 6 0 0 1 6-6z"/><path d="M9.8 20a2.3 2.3 0 0 0 4.4 0"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4L2.8 19.2a1 1 0 0 0 .9 1.5h16.6a1 1 0 0 0 .9-1.5z"/><path d="M12 10v4.5M12 17.6v.2"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
 </svg>
 
 <!-- ===== 顶栏 ===== -->
@@ -343,6 +438,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
   <div id="breadcrumb"><span class="here">/</span></div>
   <div id="toolbar"></div>
   <div id="status">
+    <div id="notif-btn" title="通知" onclick="openNotifDrawer()"><svg class="ico"><use href="#i-bell"/></svg><span id="notif-badge">0</span></div>
     <div class="stat temp" data-kind="temp" title="温度"><svg class="ico"><use href="#i-temp"/></svg><span class="sv" id="st-temp">--</span></div>
     <div class="stat cpu" data-kind="cpu" title="CPU"><svg class="ico"><use href="#i-chip"/></svg><span class="sv" id="st-cpu">-</span></div>
     <div class="stat ram" data-kind="ram" title="内存"><svg class="ico"><use href="#i-box"/></svg><span class="sv" id="st-ram">-</span></div>
@@ -350,6 +446,9 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
     <div id="status-sep"></div>
     <div class="stat net" data-kind="net" title="网络"><svg class="ico"><use href="#i-net"/></svg><span class="sv" id="st-net">-</span></div>
     <div class="ibtn" id="theme-btn" title="明/暗主题切换"><svg class="ico"><use href="#i-light"/></svg></div>
+    <div id="user-chip" onclick="toggleUserMenu(event)" title="账号">
+      <span class="uc-av" id="uc-av">?</span><span id="uc-name">…</span>
+    </div>
     <div id="popover" class="hidden">
       <div class="pop-pane" data-p="temp" id="pop-temp">
         <div class="pop-title">温度监控<span class="ph-r">SSE 实时 · 12s 采样</span></div>
@@ -392,6 +491,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
     <div class="rail-item" data-view="terminal"><span class="ri-ico"><svg class="ico"><use href="#i-terminal"/></svg></span>终端</div>
     <div class="rail-item" data-view="docker"><span class="ri-ico"><svg class="ico"><use href="#i-box"/></svg></span>Docker</div>
     <div class="rail-item shared-nav" data-view="shares"><span class="ri-ico"><svg class="ico"><use href="#i-folder-shared"/></svg></span>已共享</div>
+    <div class="rail-item" data-view="software"><span class="ri-ico"><svg class="ico"><use href="#i-app"/></svg></span>软件</div>
     <div class="rail-item" data-view="about"><span class="ri-ico"><svg class="ico"><use href="#i-info"/></svg></span>关于本机</div>
     <div class="flex"></div>
   </div>
@@ -441,6 +541,12 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
       <div id="shares-list"><div class="muted">加载中...</div></div>
       <p class="muted" style="margin-top:18px;font-size:var(--fs-label-lg)">还没有共享？去「文件」页进入某个文件夹，点顶栏"共享当前目录"，或在文件磁贴的 ⋮ 菜单里选择"共享"。</p>
     </div>
+    <!-- 软件（只读一览：宿主机直装软件） -->
+    <div class="view" id="view-software">
+      <div class="sec-head"><h2>软件</h2><span class="muted">宿主机直装软件 · 只读一览 · 容器在 Docker 页查看</span><button class="btn text" onclick="loadSoftware()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
+      <div id="sw-note" class="muted" style="font-size:var(--fs-label-lg)"></div>
+      <div id="sw-list"></div>
+    </div>
     <!-- 关于本机 -->
     <div class="view" id="view-about">
       <div class="about-wrap">
@@ -459,6 +565,39 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
   </div></div>
 </div>
 
+<!-- ===== 认证门屏（首启初始化 / 登录） ===== -->
+<div id="gate">
+  <div class="gate-card">
+    <div class="gate-logo">
+      <span class="gl-ico"><svg viewBox="0 0 24 24"><path d="M22 44V20h13a9 9 0 0 1 0 18h-7"/><path d="M33 38l9 6"/></svg></span>
+      <span class="gl-name"><span>Rusta</span><span class="lb">sa</span></span>
+    </div>
+    <div class="gate-sub" id="gate-sub">欢迎回来，登录以继续</div>
+    <label>用户名</label>
+    <input id="gate-user" autocomplete="username" placeholder="用户名">
+    <label>密码</label>
+    <input id="gate-pass" type="password" autocomplete="current-password" placeholder="密码">
+    <div class="gate-err" id="gate-err"></div>
+    <button class="btn filled" id="gate-btn" onclick="gateSubmit()">登录</button>
+    <div class="gate-hint" id="gate-hint"></div>
+  </div>
+</div>
+
+<!-- ===== 通知抽屉（报警模式 / 历史模式） ===== -->
+<div id="notif-drawer">
+  <div id="notif-head">
+    <span style="display:flex;align-items:center;gap:6px"><span id="notif-back" class="hidden" style="cursor:pointer;display:flex" onclick="renderNotifList()"><svg class="ico"><use href="#i-back"/></svg></span><span id="notif-title">通知</span></span>
+    <span class="nh-tools">
+      <button class="btn text" id="notif-markread" onclick="markAllNotifRead()" style="height:34px">全部已读</button>
+      <button class="ibtn" onclick="closeNotifDrawer()"><svg class="ico"><use href="#i-close"/></svg></button>
+    </span>
+  </div>
+  <div id="notif-body"></div>
+  <div class="nf-alert-actions hidden" id="notif-alert-actions">
+    <button class="btn filled" onclick="ackNotifAlert()">知道了</button>
+  </div>
+</div>
+
 <!-- ===== 弹层 ===== -->
 <div id="scrim" onclick="closeSheet()"></div>
 <div id="sheet">
@@ -466,6 +605,11 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
   <div id="sheet-body"></div>
 </div>
 <div id="row-menu"></div>
+<div id="user-menu">
+  <div class="um-head"><div class="um-name" id="um-name">-</div><div class="um-sub">管理员 · 唯一账号</div></div>
+  <button onclick="openChangePwd()"><svg class="ico"><use href="#i-key"/></svg>修改密码</button>
+  <button onclick="doLogout()"><svg class="ico"><use href="#i-logout"/></svg>退出登录</button>
+</div>
 <div id="modal">
   <div id="modal-box">
     <div id="modal-head"><span id="modal-title"></span><button class="ibtn" onclick="closeModal()"><svg class="ico"><use href="#i-close"/></svg></button></div>
@@ -526,6 +670,7 @@ $all('.rail-item').forEach(function(el){
     if(activeView==='files'){renderFiles();renderToolbar();}
     if(activeView==='docker'){loadDocker();loadImages();}
     if(activeView==='shares'){loadSharesView();}
+    if(activeView==='software'){loadSoftware();}
     if(activeView==='about'){loadAbout();}
     if(activeView==='terminal'){
       try{
@@ -1139,7 +1284,9 @@ function inspectContainer(id){
       var v=hostc.PortBindings[k];
       if(v&&v[0]&&v[0].HostPort){
         var proto=k.indexOf('/')>=0?k.split('/')[1]:'tcp';
-        ports.push('外部 '+v[0].HostPort+' → 内部 '+k+' ('+proto+')');
+        var inner=k.split('/')[0];
+        var hint=portHint(v[0].HostPort+'/'+proto);
+        ports.push('外部 '+v[0].HostPort+' → 内部 '+k+' ('+proto+')'+(hint?'<span class="sw-port" style="margin:0 0 0 6px;padding:1px 8px"><i class="sw-ph">'+esc(hint)+'</i></span>':''));
       }
     });
     s+=detRow('端口映射',ports.length?ports.join('<br>'):'<span class="muted">无显式映射</span>');
@@ -1361,13 +1508,390 @@ document.addEventListener('pointerdown',function(e){
   setTimeout(function(){s.remove()},480);
 });
 
+/* ============ 认证门（初始化 / 登录 / 401 拦截） ============ */
+var gateMode='login'; // 'login' | 'setup'
+function showGateErr(m){
+  var e=$('#gate-err');if(!m){e.classList.remove('show');return}
+  e.textContent=m;e.classList.add('show');
+}
+function enterGate(mode){
+  gateMode=mode;
+  $('#gate-sub').textContent=mode==='setup'?'首次使用，创建管理员账号（仅此一个账号）':'欢迎回来，登录以继续';
+  $('#gate-btn').textContent=mode==='setup'?'创建账号并登录':'登录';
+  $('#gate-user').value='';$('#gate-pass').value='';
+  var hint=$('#gate-hint');
+  hint.innerHTML=mode==='setup'
+    ?'忘记密码？在宿主机执行 <code>docker exec -it rustasa rustasa reset-password</code> 即可重置。'
+    :'忘记密码？在宿主机执行 <code>docker exec -it rustasa rustasa reset-password</code>';
+  showGateErr('');
+  $('#gate').classList.add('show');
+  $('#gate-user').focus();
+}
+function hideGate(){$('#gate').classList.remove('show')}
+function gateSubmit(){
+  var u=$('#gate-user').value.trim(),p=$('#gate-pass').value;
+  if(!u||!p){showGateErr('请输入用户名和密码');return}
+  var btn=$('#gate-btn');btn.disabled=true;
+  var url=gateMode==='setup'?'/v1/auth/init':'/v1/auth/login';
+  fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})})
+    .then(function(r){return r.json().catch(function(){return{}}).then(function(j){return{code:r.status,j:j}})})
+    .then(function(res){
+      if(res.code===200){
+        hideGate();bootApp();
+        if(gateMode==='setup')toast('账号已创建，欢迎 '+u,'ok');
+      }else{
+        showGateErr((res.j&&(res.j.message||res.j.data))||('失败（HTTP '+res.code+'）'));
+      }
+    })
+    .catch(function(){showGateErr('网络错误，请重试')})
+    .then(function(){btn.disabled=false});
+}
+$('#gate-pass').addEventListener('keydown',function(e){if(e.key==='Enter')gateSubmit()});
+$('#gate-user').addEventListener('keydown',function(e){if(e.key==='Enter')$('#gate-pass').focus()});
+
+/* 任一 API 401 → 回登录门。api() 与裸 fetch 的数据端点统一走这里 */
+function handle401(){
+  if(!$('#gate').classList.contains('show')){enterGate('login');toast('会话已过期，请重新登录','err')}
+}
+(function(){
+  var orig=window.api;
+  window.api=function(url,opt){
+    return orig(url,opt).catch(function(e){
+      if(String(e.message).indexOf('未登录')>=0||String(e.message).indexOf('会话已过期')>=0)handle401();
+      throw e;
+    });
+  };
+})();
+
+/* ============ 用户菜单（顶栏头像） ============ */
+var whoAmI='';
+function setUserChip(name){
+  whoAmI=name||'';
+  $('#uc-name').textContent=whoAmI;
+  $('#uc-av').textContent=(whoAmI[0]||'?').toUpperCase();
+  $('#um-name').textContent=whoAmI;
+}
+function toggleUserMenu(ev){
+  if(ev)ev.stopPropagation();
+  var m=$('#user-menu');
+  if(m.classList.contains('show')){m.classList.remove('show');return}
+  var r=$('#user-chip').getBoundingClientRect();
+  m.style.top=(r.bottom+8)+'px';
+  m.style.right=Math.max(10,window.innerWidth-r.right)+'px';
+  m.classList.add('show');
+}
+document.addEventListener('click',function(e){
+  var m=$('#user-menu');
+  if(m.classList.contains('show')&&!e.target.closest('#user-menu')&&!e.target.closest('#user-chip'))m.classList.remove('show');
+});
+function doLogout(){
+  $('#user-menu').classList.remove('show');
+  fetch('/v1/auth/logout',{method:'POST'}).then(function(){enterGate('login')});
+}
+function openChangePwd(){
+  $('#user-menu').classList.remove('show');
+  $('#modal-title').textContent='修改密码';
+  $('#modal-body').innerHTML=
+    '<label style="display:block;font-size:var(--fs-label-lg);margin-bottom:4px">当前密码</label>'+
+    '<input id="cp-old" type="password" autocomplete="current-password" style="margin-bottom:12px">'+
+    '<label style="display:block;font-size:var(--fs-label-lg);margin-bottom:4px">新密码（至少 6 位）</label>'+
+    '<input id="cp-new" type="password" autocomplete="new-password" style="margin-bottom:12px">'+
+    '<label style="display:block;font-size:var(--fs-label-lg);margin-bottom:4px">确认新密码</label>'+
+    '<input id="cp-new2" type="password" autocomplete="new-password">';
+  $('#modal-foot').innerHTML='<button class="btn text" onclick="closeModal()">取消</button><button class="btn filled" id="cp-ok">确认修改</button>';
+  $('#modal-foot').classList.remove('hidden');
+  openModal();
+  $('#cp-ok').onclick=function(){
+    var o=$('#cp-old').value,n=$('#cp-new').value,n2=$('#cp-new2').value;
+    if(n!==n2){toast('两次输入的新密码不一致','err');return}
+    if(n.length<6){toast('新密码至少 6 位','err');return}
+    api('/v1/auth/change',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({old_password:o,new_password:n})})
+      .then(function(){closeModal();toast('密码已修改','ok')})
+      .catch(function(e){toast(e.message,'err')});
+  };
+}
+
+/* ============ 软件一览（宿主直装 · 支持服务操作） ============ */
+var swIcon={
+  qbittorrent:'i-download',transmission:'i-download',aria2:'i-download',
+  syncthing:'i-refresh',samba:'i-folder-shared',smbd:'i-folder-shared',nfs:'i-folder-shared',
+  nginx:'i-net',apache2:'i-net',caddy:'i-net',frpc:'i-net',frps:'i-net',
+  jellyfin:'i-video',emby:'i-video',minidlna:'i-video',plex:'i-video',ffmpeg:'i-video',
+  sshd:'i-terminal',udpxy:'i-net',mosquitto:'i-net'
+};
+function swIconFor(pkg){
+  var k=pkg.toLowerCase();
+  for(var s in swIcon){if(k.indexOf(s)>=0)return swIcon[s]}
+  return 'i-app';
+}
+/* 端口用途速查（前端公共：软件详情与容器详情共用）——未收录的端口显示通用文案 */
+var PORT_HINTS={
+  '80/tcp':'HTTP 网页', '443/tcp':'HTTPS 网页', '8080/tcp':'WebUI 管理页', '8081/tcp':'WebUI 备用',
+  '8384/tcp':'Syncthing 网页管理', '9091/tcp':'Transmission 网页管理', '8096/tcp':'Jellyfin/Emby 网页',
+  '8920/tcp':'Emby 网页', '8200/tcp':'DLNA 媒体发现', '6881/tcp':'BT 数据传输', '6881/udp':'BT 数据传输',
+  '6800/tcp':'aria2 RPC 控制', '445/tcp':'SMB 文件共享', '139/tcp':'SMB(旧协议)', '137/udp':'NetBIOS 名称',
+  '138/udp':'NetBIOS 数据', '2049/tcp':'NFS 文件共享', '22/tcp':'SSH 远程登录', '53/tcp':'DNS 解析',
+  '53/udp':'DNS 解析', '67/udp':'DHCP 分配', '123/udp':'NTP 对时', '1900/udp':'DLNA/SSDP 发现',
+  '22000/tcp':'Syncthing 数据同步', '22000/udp':'Syncthing 数据同步', '21027/udp':'Syncthing 局域网发现',
+  '9993/udp':'ZeroTier 虚拟网', '51820/udp':'WireGuard 隧道', '1194/udp':'OpenVPN 隧道',
+  '3306/tcp':'MySQL 数据库', '5432/tcp':'PostgreSQL 数据库', '6379/tcp':'Redis 缓存', '9050/tcp':'Tor SOCKS',
+  '32400/tcp':'Plex 媒体', '5000/tcp':'群晖兼容页', '9000/tcp':'管理面板', '9090/tcp':'管理面板',
+  '3000/tcp':'Web 应用', '8000/tcp':'Web 应用', '8888/tcp':'Web 应用', '5678/tcp':'自动化流程',
+  '1883/tcp':'MQTT 消息', '8883/tcp':'MQTT(TLS)', '8123/tcp':'Home Assistant'
+};
+function portHint(p){
+  if(PORT_HINTS[p])return PORT_HINTS[p];
+  var n=p.split('/')[0];
+  if(PORT_HINTS[n+'/tcp'])return PORT_HINTS[n+'/tcp'];
+  if(PORT_HINTS[n+'/udp'])return PORT_HINTS[n+'/udp'];
+  if(n<1024)return '系统服务端口';
+  if(n>=49152)return '临时/动态端口';
+  return '应用端口';
+}
+var swActionBusy={};
+function swAct(pkg,action){
+  if(swActionBusy[pkg])return;
+  if(action==='upgrade'){
+    openConfirm('升级软件','确定升级 '+pkg+' ？将在宿主机执行 chroot apt-get install --only-upgrade '+pkg+'。',function(){doSwAct(pkg,action)});
+    return;
+  }
+  if(action==='stop'){
+    openConfirm('停止服务','确定停止 '+pkg+' 服务？停止后该软件暂停工作，可再点「启动」恢复。',function(){doSwAct(pkg,action)});
+    return;
+  }
+  doSwAct(pkg,action);
+}
+function doSwAct(pkg,action){
+  swActionBusy[pkg]=true;
+  var nameMap={start:'启动',stop:'停止',restart:'重启',upgrade:'升级'};
+  toast(nameMap[action]+' '+pkg+' …');
+  api('/v1/software/'+encodeURIComponent(pkg)+'/'+action,{method:'POST'})
+    .then(function(msg){
+      toast(pkg+' '+nameMap[action]+'完成'+(msg?'：'+msg:''),'ok');
+      loadSoftware();
+    })
+    .catch(function(e){toast(pkg+' '+nameMap[action]+'失败：'+e.message,'err')})
+    .then(function(){delete swActionBusy[pkg]});
+}
+function swOpenUi(s){
+  if(!s.webui_port)return;
+  var url='http://'+location.hostname+':'+s.webui_port;
+  window.open(url,'_blank');
+}
+function loadSoftware(){
+  var list=$('#sw-list');list.innerHTML='<div class="muted" style="padding:8px 4px">正在读取宿主软件清单…</div>';
+  $('#sw-note').textContent='';
+  api('/v1/software').then(function(d){
+    $('#sw-note').textContent=d.items.length?('共 '+d.items.length+' 个软件 · 数据来源：'+(d.source||'宿主 dpkg 数据库')):'';
+    if(!d.items.length){
+      list.innerHTML='<div class="muted" style="padding:10px 4px">未在宿主 dpkg 数据库中发现带主程序的软件。</div>';
+      return;
+    }
+    list.innerHTML='';
+    d.items.forEach(function(s){
+      var row=document.createElement('div');
+      row.className='sw-row';
+      var btns='<span class="sw-btns" onclick="event.stopPropagation()">';
+      if(s.running)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'stop\')">停止</button>';
+      else if(s.unit)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
+      if(s.unit&&s.running)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
+      btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
+      if(s.webui_port)btns+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开</button>';
+      btns+='<button class="btn text" onclick="showSoftwareDetail(swCache[\''+esc(s.pkg)+'\'])">详情</button>';
+      btns+='</span>';
+      row.innerHTML='<span class="sw-ico '+(s.running?'on':'off')+'"><svg class="ico"><use href="#'+swIconFor(s.pkg)+'"/></svg></span>'+
+        '<span class="sw-main"><span class="sw-name">'+esc(s.name)+(s.ports.length?' <span class="chip webui">'+s.ports.length+' 端口</span>':'')+'</span>'+
+        '<span class="sw-desc">'+esc(s.desc||'')+'</span></span>'+
+        btns+
+        '<span class="sw-state '+(s.running?'ok':'mut')+'"><span class="dot"></span>'+(s.running?('运行中 · '+esc(s.uptime||'')):'未运行')+'</span>';
+      row.onclick=function(){showSoftwareDetail(s)};
+      list.appendChild(row);
+    });
+    window.swCache={};
+    d.items.forEach(function(s){window.swCache[s.pkg]=s});
+  }).catch(function(e){
+    list.innerHTML='<div class="muted" style="padding:8px 4px">加载失败：'+esc(e.message)+'</div>';
+    if(String(e.message).indexOf('未登录')>=0)handle401();
+  });
+}
+function showSoftwareDetail(s){
+  var rows='';
+  rows+=sdRow('名称',esc(s.name));
+  rows+=sdRow('描述',s.desc?esc(s.desc):'<span class="muted">-</span>');
+  rows+=sdRow('版本',s.version?esc(s.version):'<span class="muted">-</span>');
+  rows+=sdRow('安装大小',s.size?esc(s.size):'<span class="muted">-</span>');
+  rows+=sdRow('安装时间',s.installed_at?esc(s.installed_at):'<span class="muted">-</span>');
+  rows+=sdRow('服务单元',s.unit?esc(s.unit):'<span class="muted">无（非系统服务）</span>');
+  var ports=s.ports&&s.ports.length
+    ?s.ports.map(function(p){return '<span class="sw-port" title="'+esc(portHint(p))+'"><svg class="ico"><use href="#i-net"/></svg>'+esc(p)+'<i class="sw-ph">'+esc(portHint(p))+'</i></span>'}).join('')
+    :'<span class="muted">无（' + (s.running?'进程未监听端口':'未运行') + '）</span>';
+  rows+=sdRow('监听端口',ports);
+  rows+=sdRow('状态',s.running?'<span style="color:var(--success)">● 正在运行</span>':'<span class="muted">○ 未运行</span>');
+  rows+=sdRow('运行时长',s.running?esc(s.uptime||'-'):'<span class="muted">-</span>');
+  var ops='';
+  if(s.running)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'stop\')">停止</button>';
+  else if(s.unit)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
+  if(s.unit&&s.running)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
+  ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
+  if(s.webui_port)ops+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开 WebUI</button>';
+  openSheet('软件 · '+esc(s.name),'<table class="sw-detail-tbl">'+rows+'</table>'+
+    (ops?'<div style="margin-top:14px;display:flex;gap:4px;flex-wrap:wrap">'+ops+'</div>':'')+
+    '<p class="muted" style="font-size:var(--fs-label-lg);margin-top:12px">'+(s.unit?'启停通过宿主 systemd 执行；升级在宿主 chroot 中 apt 完成。':'该软件无服务单元（可能手动运行），仅支持升级。')+'</p>');
+}
+function sdRow(k,v){
+  return '<tr><td class="k">'+k+'</td><td>'+v+'</td></tr>';
+}
+
+/* ============ 通知中心（30s 状态比对 + SSE 实时 + 历史抽屉） ============ */
+var notifEvents=[],notifUnread=0,notifEs=null,notifAlert=null,notifMode='list';
+function notifBell(){
+  var b=$('#notif-badge');
+  if(notifUnread>0){b.textContent=notifUnread>9?'9+':notifUnread;b.classList.add('show')}
+  else b.classList.remove('show');
+}
+function refreshNotif(){
+  return api('/v1/notifications').then(function(d){
+    notifEvents=d.events||[];notifUnread=d.unread||0;
+    notifBell();
+    if(notifMode==='list'&&$('#notif-drawer').classList.contains('show'))renderNotifList();
+  }).catch(function(){});
+}
+function connectNotif(){
+  if(notifEs){try{notifEs.close()}catch(e){}notifEs=null}
+  try{notifEs=new EventSource('/v1/notifications/stream')}catch(e){return}
+  notifEs.addEventListener('notif',function(ev){
+    try{
+      var e=JSON.parse(ev.data);
+      upsertNotif(e);
+      if(e.kind==='crash'){notifAlert=e;showNotifAlert()}
+      refreshNotif();
+    }catch(err){}
+  });
+  notifEs.onerror=function(){
+    try{notifEs.close()}catch(e){}
+    notifEs=null;setTimeout(connectNotif,8000);
+  };
+}
+function upsertNotif(e){
+  var i=notifEvents.findIndex(function(x){return x.id===e.id});
+  if(i>=0)notifEvents[i]=e;else notifEvents.unshift(e);
+  notifUnread=notifEvents.filter(function(x){return !x.read}).length;
+  notifBell();
+}
+function openNotifDrawer(){
+  notifMode='list';
+  $('#notif-drawer').classList.add('show');$('#scrim').classList.add('show');
+  $('#notif-back').classList.add('hidden');
+  $('#notif-alert-actions').classList.add('hidden');
+  $('#notif-title').textContent='通知';
+  $('#notif-markread').classList.remove('hidden');
+  renderNotifList();
+  refreshNotif();
+}
+function closeNotifDrawer(){
+  $('#notif-drawer').classList.remove('show');
+  $('#scrim').classList.remove('show');
+  notifAlert=null;
+}
+function renderNotifList(){
+  notifMode='list';
+  $('#notif-back').classList.add('hidden');
+  $('#notif-alert-actions').classList.add('hidden');
+  $('#notif-title').textContent='通知';
+  $('#notif-markread').classList.remove('hidden');
+  var host=$('#notif-body');
+  if(!notifEvents.length){host.innerHTML='<div class="nf-empty">暂无通知——软件与容器都在安静运行</div>';return}
+  var html='';
+  notifEvents.forEach(function(e){
+    var crash=e.kind==='crash';
+    html+='<div class="nf-item" onclick="openNotifDetail('+e.id+')">'+
+      '<span class="nf-ico '+(crash?'crash':'recover')+'"><svg class="ico"><use href="#'+(crash?'i-warn':'i-check')+'"/></svg></span>'+
+      '<span class="nf-main"><span class="nf-title">'+(e.read?'':'<span class="nf-unread"></span>')+esc(e.title)+(e.count>1?' <span class="chip webui">×'+e.count+'</span>':'')+'</span>'+
+      '<span class="nf-sub">'+esc(e.target_kind==='container'?'容器':'软件')+' · '+esc(e.target)+'</span></span>'+
+      '<span class="nf-time">'+esc(notifTime(e.ts))+'</span></div>';
+  });
+  host.innerHTML=html;
+}
+function openNotifDetail(id){
+  var e=notifEvents.filter(function(x){return x.id===id})[0];
+  if(!e)return;
+  notifMode='detail';
+  $('#notif-back').classList.remove('hidden');
+  $('#notif-markread').classList.add('hidden');
+  $('#notif-title').textContent=e.title;
+  var lines=(e.detail||[]).map(function(l){return '<div class="nf-dline">'+esc(l)+'</div>'}).join('');
+  $('#notif-body').innerHTML='<div class="nf-detail">'+lines+
+    '<div class="nf-dline" style="margin-top:8px">'+(e.target_kind==='container'
+      ?'<button class="btn tonal" style="height:34px" onclick="closeNotifDrawer();$all(\'.rail-item\').forEach(function(n){n.classList.toggle(\'active\',n.dataset.view===\'docker\')});$all(\'.view\').forEach(function(v){v.classList.remove(\'active\')});$(\'#view-docker\').classList.add(\'active\');activeView=\'docker\';loadDocker()">前往 Docker 页查看</button>'
+      :'<button class="btn tonal" style="height:34px" onclick="closeNotifDrawer();$all(\'.rail-item\').forEach(function(n){n.classList.toggle(\'active\',n.dataset.view===\'software\')});$all(\'.view\').forEach(function(v){v.classList.remove(\'active\')});$(\'#view-software\').classList.add(\'active\');activeView=\'software\';loadSoftware()">前往软件页查看</button>')+'</div></div>';
+  if(!e.read)api('/v1/notifications/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[e.id]})})
+    .then(function(){e.read=true;notifUnread=notifEvents.filter(function(x){return !x.read}).length;notifBell()})
+    .catch(function(){});
+}
+function markAllNotifRead(){
+  api('/v1/notifications/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})})
+    .then(function(){notifEvents.forEach(function(e){e.read=true});notifUnread=0;notifBell();renderNotifList()})
+    .catch(function(e){toast(e.message,'err')});
+}
+/* 报警模式：崩溃自动弹出，「知道了」才关（关抽屉不销毁，消息进历史） */
+function showNotifAlert(){
+  var e=notifAlert;if(!e)return;
+  notifMode='alert';
+  $('#notif-back').classList.add('hidden');
+  $('#notif-markread').classList.add('hidden');
+  $('#notif-title').textContent='意外停止';
+  $('#notif-alert-actions').classList.remove('hidden');
+  var crash=true;
+  $('#notif-body').innerHTML='<div class="nf-item" style="cursor:default">'+
+    '<span class="nf-ico crash"><svg class="ico"><use href="#i-warn"/></svg></span>'+
+    '<span class="nf-main"><span class="nf-title">'+esc(e.title)+'</span>'+
+    '<span class="nf-sub">'+esc(e.target_kind==='container'?'容器':'软件')+' · 检测于 '+esc(notifTime(e.ts))+'</span></span></div>'+
+    '<div class="nf-detail">'+(e.detail||[]).map(function(l){return '<div class="nf-dline">'+esc(l)+'</div>'}).join('')+'</div>';
+  $('#notif-drawer').classList.add('show');$('#scrim').classList.add('show');
+}
+function ackNotifAlert(){
+  var e=notifAlert;
+  $('#notif-alert-actions').classList.add('hidden');
+  closeNotifDrawer();
+  if(e&&!e.read)api('/v1/notifications/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[e.id]})}).catch(function(){});
+  notifAlert=null;
+}
+function notifTime(ts){
+  var d=new Date(ts*1000);
+  var p=function(n){return (n<10?'0':'')+n};
+  return (d.getMonth()+1)+'月'+d.getDate()+'日 '+p(d.getHours())+':'+p(d.getMinutes());
+}
+
 /* ============ 启动 ============ */
-loadShares();
-renderFiles();
-refreshHw();
-setInterval(refreshHw,5000);
-connectTemp();
+var booted=false;
+function bootApp(){
+  fetch('/v1/auth/whoami').then(function(r){return r.json()}).then(function(j){
+    if(j&&j.success===200&&j.data){setUserChip(j.data.username)}
+    else{enterGate('login');return}
+    if(booted){refreshHw();return} // 已启动过（如会话过期后重新登录）：不重复挂定时器
+    booted=true;
+    loadShares();
+    renderFiles();
+    refreshHw();
+    setInterval(refreshHw,5000);
+    connectTemp();
+    connectNotif();
+    refreshNotif();
+  }).catch(function(){enterGate('login')});
+}
+/* 门控：先问账号是否初始化，再放行主界面 */
+fetch('/v1/auth/state').then(function(r){return r.json()}).then(function(j){
+  var inited=j&&j.success===200&&j.data&&j.data.initialized;
+  if(!inited){enterGate('setup');return}
+  fetch('/v1/auth/whoami').then(function(r){return r.json()}).then(function(j2){
+    if(j2&&j2.success===200&&j2.data){bootApp()}
+    else{enterGate('login')}
+  }).catch(function(){enterGate('login')});
+}).catch(function(){
+  /* 后端不可达：也进门屏，让用户看到明确错误而不是裸界面 */
+  enterGate('login');
+  showGateErr('无法连接后端服务，请确认容器正在运行');
+});
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"f836d0248f314530966414d8b834797e","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
