@@ -1,4 +1,5 @@
 /target
 **/*.rs.bk
 ui/node_modules
-# Cargo.lock IS committed for binaries (reproducible builds) — do not ignore it
+# Cargo.lock is generated during the Docker build (not committed) — keep it out
+# of git until/unless a lockfile policy is adopted
