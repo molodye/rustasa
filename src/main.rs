@@ -14,8 +14,14 @@ async fn main() {
                 rustasa::api::auth::cli_reset();
                 return;
             }
+            "version" | "--version" => {
+                // smoke-test entry: `docker run --rm img rustasa version` must
+                // print and exit 0 — proves the binary runs on this arch/glibc
+                println!("{}", rustasa::api::monitor::rustasa_version_pub());
+                return;
+            }
             other => {
-                eprintln!("未知命令: {}\n用法: rustasa [reset-password]", other);
+                eprintln!("未知命令: {}\n用法: rustasa [reset-password | version]", other);
                 std::process::exit(2);
             }
         }

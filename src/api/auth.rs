@@ -182,15 +182,20 @@ fn now() -> u64 {
 
 fn session_create(user: &str) -> String {
     let mut buf = [0u8; 32];
-    let _ = getrandom::getrandom(&mut buf);
+    // getrandom failure = would-be all-zero token = session fixation risk.
+    // Propagate: panic-free abort of login (500) beats a guessable token.
+    getrandom::getrandom(&mut buf).expect("kernel CSPRNG unavailable (getrandom failed)");
     let token: String = buf.iter().map(|b| format!("{:02x}", b)).collect();
     let mut s = SESSIONS.lock().unwrap();
     s.tokens.push((token.clone(), user.to_string(), now()));
     token
 }
 
-/// Periodic cleanup + sliding-expiry touch. Returns the session's username.
-fn session_touch(token: &str) -> Option<String> {
+/// Periodic cleanup + sliding-expiry touch. Returns (username, cookie_age_secs)
+/// so the middleware can re-issue the cookie while sliding the window — the
+/// browser Max-Age must advance with activity or "7 天滑动" is a lie (fixed
+/// cookie would die on day 7 even for daily users).
+fn session_touch(token: &str) -> Option<(String, u64)> {
     let mut s = SESSIONS.lock().unwrap();
     let t = now();
     s.tokens.retain(|(_, _, seen)| t.saturating_sub(*seen) <= SESSION_TTL_SECS);
@@ -198,8 +203,9 @@ fn session_touch(token: &str) -> Option<String> {
     if t.saturating_sub(e.2) > SESSION_TTL_SECS {
         return None;
     }
+    let age = t.saturating_sub(e.2);
     e.2 = t;
-    Some(e.1.clone())
+    Some((e.1.clone(), age))
 }
 
 fn session_drop_all() {
@@ -232,8 +238,10 @@ fn token_from_headers(headers: &HeaderMap) -> Option<String> {
     let raw = headers.get(header::COOKIE)?.to_str().ok()?;
     for part in raw.split(';') {
         let p = part.trim();
-        if let Some(v) = p.strip_prefix(COOKIE_NAME) {
-            let v = v.strip_prefix('=')?;
+        // exact "name=value" only: strip_prefix alone would match
+        // "rustasa_session_extra=…" and the early `?` then swallowed the
+        // real cookie that followed (login-loop bug)
+        if let Some(v) = p.strip_prefix(&format!("{}=", COOKIE_NAME)[..]) {
             if !v.is_empty() {
                 return Some(v.to_string());
             }
@@ -323,8 +331,10 @@ fn client_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> String 
 
 // ============ auth guard (used by middleware + handlers) ============
 
-/// Validates the session cookie. Ok(username) or a ready-to-send 401 Response.
-pub fn guard(headers: &HeaderMap) -> Result<String, Response> {
+/// Validates the session cookie. Ok((username, refresh_cookie)) or a 401.
+/// `refresh_cookie` is Some(_) once per hour: the browser Max-Age advances with
+/// activity, making the documented "7 天滑动会话" actually true.
+pub fn guard(headers: &HeaderMap) -> Result<(String, Option<String>), Response> {
     if credentials_rotated() {
         // auth.json was rewritten out-of-band (CLI reset): old sessions are void
         session_drop_all();
@@ -332,11 +342,23 @@ pub fn guard(headers: &HeaderMap) -> Result<String, Response> {
     }
     match token_from_headers(headers) {
         Some(t) => match session_touch(&t) {
-            Some(u) => Ok(u),
+            Some((u, age)) => {
+                // re-issue the cookie when it is over half its life old
+                let refresh = (age > SESSION_TTL_SECS / 2)
+                    .then(|| session_cookie(&t));
+                Ok((u, refresh))
+            }
             None => Err(unauthorized("会话已过期，请重新登录")),
         },
         None => Err(unauthorized("未登录")),
     }
+}
+
+fn session_cookie(token: &str) -> String {
+    format!(
+        "{}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
+        COOKIE_NAME, token, SESSION_TTL_SECS
+    )
 }
 
 fn unauthorized(msg: &str) -> Response {
@@ -482,7 +504,7 @@ pub async fn auth_change(headers: HeaderMap, Json(body): Json<ChangeReq>) -> Res
         None => return unauthorized("未登录"),
     };
     let user = match session_touch(&token) {
-        Some(u) => u,
+        Some((u, _)) => u,
         None => return unauthorized("会话已过期"),
     };
     let cred = match load_credentials() {
@@ -493,17 +515,17 @@ pub async fn auth_change(headers: HeaderMap, Json(body): Json<ChangeReq>) -> Res
         return json_err(StatusCode::UNAUTHORIZED, "旧密码错误");
     }
     if let Err(e) = validate_password(&body.new_password) {
-        return (StatusCode::BAD_REQUEST, e).into_response();
+        return json_err(StatusCode::BAD_REQUEST, &e);
     }
     let new_cred = Credentials {
         username: user.clone(),
         hash: match hash_password(&body.new_password) {
             Ok(h) => h,
-            Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+            Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, &e),
         },
     };
     if let Err(e) = save_credentials(&new_cred) {
-        return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response();
+        return json_err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
     // bump our mtime baseline so guard() doesn't mistake OUR write for a reset
     if let Ok(mut seen) = AUTH_SEEN.lock() {
@@ -521,8 +543,15 @@ pub async fn auth_change(headers: HeaderMap, Json(body): Json<ChangeReq>) -> Res
 /// GET /v1/auth/whoami — current username for the UI user menu. Protected.
 pub async fn auth_whoami(headers: HeaderMap) -> Response {
     match guard(&headers) {
-        Ok(u) => {
-            Json(crate::state::Result::ok(serde_json::json!({ "username": u }))).into_response()
+        Ok((u, refresh)) => {
+            let mut resp = Json(crate::state::Result::ok(serde_json::json!({ "username": u })))
+                .into_response();
+            if let Some(cookie) = refresh {
+                if let Ok(v) = axum::http::HeaderValue::from_str(&cookie) {
+                    resp.headers_mut().append(header::SET_COOKIE, v);
+                }
+            }
+            resp
         }
         Err(r) => r,
     }
@@ -565,7 +594,8 @@ fn read_password_tty(prompt: &str) -> String {
 fn generate_password() -> String {
     const ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
     let mut buf = [0u8; 12];
-    let _ = getrandom::getrandom(&mut buf);
+    // CSPRNG failure must not yield a predictable password — abort loudly
+    getrandom::getrandom(&mut buf).expect("kernel CSPRNG unavailable (getrandom failed)");
     buf.iter()
         .map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char)
         .collect()

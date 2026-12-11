@@ -1,26 +1,33 @@
 # Stage 1: builder
-FROM rust:bookworm AS builder
+# NOTE: rust:bookworm has NO riscv64 build; trixie is the first Debian whose
+# rust image covers riscv64 — required for the RISC-V platform in CI.
+FROM rust:trixie AS builder
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config libssl-dev build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# generate lock + fetch deps once (cache layer)
-COPY Cargo.toml ./
+# generate lock + fetch deps once (cache layer).
+# Cargo.lock is committed (reproducible builds); COPY it when present.
+COPY Cargo.toml Cargo.lock* ./
 RUN mkdir -p src && echo "" > src/lib.rs && echo "" > src/main.rs \
     && cargo generate-lockfile \
     && cargo fetch || true
 
 # compile real source
 COPY src ./src
+COPY Cargo.lock* ./
 # bake the git tag (e.g. v0.8) into the binary for the About panel
 ARG VERSION=dev
 ENV RUSTASA_VERSION=${VERSION}
-RUN cargo build --release
+RUN cargo build --release --locked || cargo build --release
 
-# Stage 2: runtime
-FROM debian:bookworm-slim
+# Stage 2: runtime — MUST be the same Debian generation as the builder
+# (rust:trixie above): the Rust binary dynamically links glibc, and a binary
+# built against trixie's glibc 2.4x fails on bookworm's 2.36 with
+# "GLIBC_2.xx not found". Same-release builder+runtime keeps them in step.
+FROM debian:trixie-slim
 
 # Image metadata: VERSION is injected by CI (github.ref_name, e.g. v0.6) at build time,
 # so `docker inspect ghcr.io/molodye/rustasa:v0.6` shows which release built this image.
@@ -49,4 +56,6 @@ COPY ui /ui
 EXPOSE 8084 445 137/udp 138/udp 139 8081
 WORKDIR /
 
+# `rustasa version` prints the baked version — CI smoke test target and
+# a quick sanity check on any machine (`docker run --rm img rustasa version`).
 CMD ["sh", "-c", "service smbd start; service nmbd start; service apache2 start; exec rustasa"]

@@ -42,6 +42,29 @@ const EXPECTED_SECS: u64 = 90;
 /// collapse window: same target bursting within this period increments a counter
 const COLLAPSE_SECS: u64 = 300;
 
+pub fn now_secs() -> i64 {
+    now()
+}
+
+/// UTC-naive "YYYY-MM-DD HH:MM" for notification details. Also used by the
+/// docker/software backup endpoints so timestamps match the rest of the UI.
+pub fn fmt_hm(ts: i64) -> String {
+    let days = ts.div_euclid(86400);
+    let rem = ts.rem_euclid(86400);
+    let (h, mi) = (rem / 3600, rem % 3600 / 60);
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", y, m, d, h, mi)
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Notif {
     pub id: u64,
@@ -150,6 +173,16 @@ fn flush_if_dirty() {
     }
 }
 
+/// A calm informational notification (action results like "backup finished",
+/// "uninstalled, data kept at …"). Uses the recover-style styling in the UI:
+/// recorded into history + pushed live via SSE, no alarm popup.
+pub fn push_info(title: &str, detail: Vec<String>) {
+    let e = push_event("recover", "system", title, detail);
+    if let Some(e) = e {
+        publish(&e);
+    }
+}
+
 /// Record a state transition. Returns the event when it's new (not a collapse).
 fn push_event(kind: &str, target_kind: &str, target: &str, detail: Vec<String>) -> Option<Notif> {
     let mut g = STORE.lock().unwrap();
@@ -172,9 +205,16 @@ fn push_event(kind: &str, target_kind: &str, target: &str, detail: Vec<String>) 
         kind: kind.to_string(),
         target_kind: target_kind.to_string(),
         target: target.to_string(),
+        // "recover"/"system" carry a user-facing title already; "crash" derives one
         title: match kind {
             "crash" => format!("{} 意外停止", target),
-            _ => format!("{} 已恢复运行", target),
+            _ => {
+                if target_kind == "system" {
+                    target.to_string()
+                } else {
+                    format!("{} 已恢复运行", target)
+                }
+            }
         },
         detail,
         ts: t,
@@ -251,6 +291,11 @@ fn collect_once() {
         states.push((format!("software:{}", item.pkg), item.running));
     }
 
+    // --- system health signals (zero extra probes: reuse /host proc & sysfs
+    //     reads the same tick already pays for). Thresholds with hysteresis:
+    //     alert at ≥92%, re-arm only below 85% so we don't spam every 30s. ---
+    system_health_events();
+
     // --- diff against last tick ---
     let mut to_emit: Vec<(String, bool, Vec<String>)> = Vec::new();
     {
@@ -270,10 +315,11 @@ fn collect_once() {
                     if kind == "crash" && is_expected(tk, name) {
                         // user did this on purpose via rustasa
                     } else {
+                        // no baked timestamp: the event carries epoch `ts` and the
+                        // UI renders it in the viewer's local time (B14 fix)
                         let mut detail = vec![format!(
-                            "{} · {}",
-                            if *cur { "恢复" } else { "停止" },
-                            fmt_hm(now())
+                            "{}（本次检测）",
+                            if *cur { "恢复" } else { "停止" }
                         )];
                         detail.push(
                             "检测方式：30s 周期状态比对（rustasa 内置监控）".to_string(),
@@ -297,22 +343,80 @@ fn collect_once() {
     }
 }
 
-fn fmt_hm(ts: i64) -> String {
-    // UTC-naive HH:MM — display-only, consistent with the software panel
-    let days = ts.div_euclid(86400);
-    let rem = ts.rem_euclid(86400);
-    let (h, mi) = (rem / 3600, rem % 3600 / 60);
-    let z = days + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z.rem_euclid(146097);
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    format!("{:04}-{:02}-{:02} {:02}:{:02}", y, m, d, h, mi)
+// ============ system health events (disk / temperature, hysteresis-gated) ============
+
+const DISK_ALERT_PCT: f64 = 92.0;
+const DISK_REARM_PCT: f64 = 85.0;
+const TEMP_ALERT_C: f64 = 85.0;
+const TEMP_REARM_C: f64 = 75.0;
+
+/// One-shot latched alarms: true = currently firing. In-memory only (resets on
+/// restart = re-check once, harmless). Vec keeps const-safe statics.
+static DISK_ALERTED: std::sync::Mutex<Vec<(String, bool)>> = std::sync::Mutex::new(Vec::new());
+static TEMP_ALERTED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+
+fn latch_get(map: &mut Vec<(String, bool)>, k: &str) -> bool {
+    map.iter().find(|(n, _)| n == k).map(|(_, v)| *v).unwrap_or(false)
+}
+fn latch_set(map: &mut Vec<(String, bool)>, k: &str, v: bool) {
+    if let Some(e) = map.iter_mut().find(|(n, _)| n == k) {
+        e.1 = v;
+    } else {
+        map.push((k.to_string(), v));
+    }
+}
+
+fn disk_root_used_pct() -> Option<f64> {
+    // nix::sys::statfs (libc layout, correct 120-byte struct) — a hand-written
+    // struct here was 16 bytes short and the kernel overwrote stack every tick.
+    // On Linux nix returns u64 for blocks()/blocks_free(), so no conversion needed.
+    use nix::sys::statfs::statfs;
+    let sf = statfs("/var/lib/rustasa").ok()?;
+    let blocks: u64 = sf.blocks();
+    if blocks == 0 {
+        return None;
+    }
+    let used = blocks.saturating_sub(sf.blocks_free());
+    Some(used as f64 / blocks as f64 * 100.0)
+}
+
+/// Fires "storage full" and "overheating" notifications with hysteresis so a
+/// threshold hovering at the line does not flood the bell every 30s.
+fn system_health_events() {
+    // disk
+    if let Some(pct) = disk_root_used_pct() {
+        let firing = latch_get(&mut DISK_ALERTED.lock().unwrap(), "root");
+        if !firing && pct >= DISK_ALERT_PCT {
+            push_info(
+                &format!("存储空间告急（{:.0}%）", pct),
+                vec![
+                    format!("数据卷使用率 {:.1}%（阈值 {:.0}%）", pct, DISK_ALERT_PCT),
+                    "建议：清理下载目录/回收站，或在 Docker 页删除未使用镜像".into(),
+                    "检测方式：30s 周期采样（rustasa 内置监控）".into(),
+                ],
+            );
+            latch_set(&mut DISK_ALERTED.lock().unwrap(), "root", true);
+        } else if firing && pct < DISK_REARM_PCT {
+            latch_set(&mut DISK_ALERTED.lock().unwrap(), "root", false);
+        }
+    }
+    // cpu temperature: one extra sysfs read per 30s (no wear, /sysfs is RAM-backed)
+    if let Some(t) = crate::api::monitor::read_cpu_temp() {
+        let mut g = TEMP_ALERTED.lock().unwrap();
+        if !*g && t >= TEMP_ALERT_C {
+            push_info(
+                &format!("CPU 温度过高（{:.0}°C）", t),
+                vec![
+                    format!("CPU 温度 {:.1}°C（阈值 {:.0}°C）", t, TEMP_ALERT_C),
+                    "建议：检查散热/风扇/机箱通风；持续高温会触发降频".into(),
+                    "检测方式：30s 周期采样（rustasa 内置监控）".into(),
+                ],
+            );
+            *g = true;
+        } else if *g && t < TEMP_REARM_C {
+            *g = false;
+        }
+    }
 }
 
 // ============ SSE live delivery ============
@@ -413,5 +517,26 @@ pub async fn notif_clear(headers: HeaderMap) -> Json<crate::state::Result<String
         g.events.clear();
         queue_save();
     }
+    Json(crate::state::Result::ok("ok".into()))
+}
+
+#[derive(Deserialize)]
+pub struct InfoReq {
+    pub title: String,
+    pub detail: Option<Vec<String>>,
+}
+
+/// POST /v1/notify/info — record an informational notification (reserved for
+/// future external integrations; the UI itself reads notifications via SSE).
+pub async fn notify_info(headers: HeaderMap, Json(body): Json<InfoReq>) -> Json<crate::state::Result<String>> {
+    if crate::api::auth::guard(&headers).is_err() {
+        return Json(crate::state::Result::err(401, "未登录"));
+    }
+    let title = body.title.trim();
+    if title.is_empty() || title.len() > 120 {
+        return Json(crate::state::Result::err(400, "标题为空或超长"));
+    }
+    let detail = body.detail.unwrap_or_default();
+    push_info(title, detail);
     Json(crate::state::Result::ok("ok".into()))
 }

@@ -1,7 +1,7 @@
 use axum::{
     Router,
     extract::{DefaultBodyLimit, Request},
-    http::HeaderMap,
+    http::{header, HeaderMap, HeaderValue},
     middleware::{self, Next},
     response::Response as AxumResponse,
     routing::{delete, get, post},
@@ -26,7 +26,15 @@ async fn auth_guard(
         return next.run(req).await;
     }
     match crate::api::auth::guard(&headers) {
-        Ok(_) => next.run(req).await,
+        Ok((_, refresh)) => {
+            let mut resp = next.run(req).await;
+            if let Some(cookie) = refresh {
+                if let Ok(v) = HeaderValue::from_str(&cookie) {
+                    resp.headers_mut().append(header::SET_COOKIE, v);
+                }
+            }
+            resp
+        }
         Err(resp) => resp,
     }
 }
@@ -152,6 +160,14 @@ pub fn build_router() -> Router {
             post(crate::api::docker::update_container),
         )
         .route(
+            "/v1/docker/containers/:id/delete",
+            post(crate::api::docker::delete_container),
+        )
+        .route(
+            "/v1/docker/backup",
+            post(crate::api::docker::backup_containers),
+        )
+        .route(
             "/v1/docker/images/:id",
             delete(crate::api::docker::delete_image),
         )
@@ -164,6 +180,7 @@ pub fn build_router() -> Router {
         .route("/v1/notifications", get(crate::api::notify::notif_list))
         .route("/v1/notifications/read", post(crate::api::notify::notif_read))
         .route("/v1/notifications/clear", post(crate::api::notify::notif_clear))
+        .route("/v1/notify/info", post(crate::api::notify::notify_info))
         .route(
             "/v1/notifications/stream",
             get(crate::api::notify::notif_stream),

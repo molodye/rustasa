@@ -520,6 +520,8 @@ pub struct AboutInfo {
     pub device: String,
     /// CPU model name from /proc/cpuinfo
     pub cpu: String,
+    /// GPU model (T4 = Mali-T860), best-effort: drm client info / device-tree
+    pub gpu: String,
     /// logical core count
     pub ncpu: u32,
     /// current CPU temp (°C), None if unavailable
@@ -548,6 +550,11 @@ fn rustasa_version() -> String {
         _ => env!("CARGO_PKG_VERSION").to_string(),
     };
     if v.starts_with('v') { v } else { format!("v{}", v) }
+}
+
+/// Public wrapper for the CLI (`rustasa version`) and smoke tests.
+pub fn rustasa_version_pub() -> String {
+    rustasa_version()
 }
 
 /// Boot time from /proc/stat btime line.
@@ -716,6 +723,60 @@ fn uname_arch() -> String {
     first_line_of("/proc/sys/kernel/arch")
 }
 
+/// GPU model, best-effort (cheap reads only, once per /v1/about call):
+/// 1. kernel drm client-info style strings under /sys/class/drm/card*/device
+///    vendor/device symlinks (via Modalias is overkill; use driver name)
+/// 2. device-tree gpu node compatible string (ARM SBCs: Mali etc.)
+/// 3. /proc/fb (framebuffer, e.g. "mali-drm")
+fn gpu_model() -> String {
+    // device-tree first: "arm,mali-midgard" / "rockchip,rk3399-mali" style
+    let dt_dirs = [
+        "/host/proc/device-tree",
+        "/proc/device-tree",
+        "/host/sys/firmware/devicetree/base",
+        "/sys/firmware/devicetree/base",
+    ];
+    for base in dt_dirs {
+        // gpu nodes commonly live at gpu@<addr> or mali@<addr>
+        if let Ok(rd) = std::fs::read_dir(base) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if n.starts_with("gpu") || n.starts_with("mali") {
+                    if let Ok(c) = std::fs::read_to_string(format!("{}/{}/compatible", base, n)) {
+                        let parts: Vec<&str> = c
+                            .trim_end_matches('\0')
+                            .split('\x00')
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        if let Some(last) = parts.last() {
+                            return last.replace(',', " ");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // drm class: driver name from /sys/class/drm/card0/device/driver symlink
+    if let Ok(rd) = std::fs::read_dir("/host/sys/class/drm")
+        .or_else(|_| std::fs::read_dir("/sys/class/drm"))
+    {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if !n.starts_with("card") || n.contains('-') {
+                continue;
+            }
+            let drv = format!("{}/device/driver", e.path().to_string_lossy());
+            if let Ok(t) = std::fs::read_link(&drv) {
+                let name = t.to_string_lossy().rsplit('/').next().unwrap_or("").to_string();
+                if !name.is_empty() {
+                    return name;
+                }
+            }
+        }
+    }
+    String::new()
+}
+
 /// Total swap from /proc/meminfo (bytes).
 fn swap_total() -> u64 {
     let content = std::fs::read_to_string("/host/proc/meminfo")
@@ -808,6 +869,7 @@ pub async fn get_about() -> Json<CasaResult<AboutInfo>> {
             kernel,
             device: device_model(),
             cpu: cpu_model(),
+            gpu: gpu_model(),
             ncpu: num_cpus(),
             cpu_temp,
             mem_total: read_mem().0,
@@ -827,6 +889,7 @@ pub async fn get_about() -> Json<CasaResult<AboutInfo>> {
         kernel: String::new(),
         device: String::new(),
         cpu: String::new(),
+        gpu: String::new(),
         ncpu: 1,
         cpu_temp: None,
         mem_total: 0,

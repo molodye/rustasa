@@ -525,7 +525,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
     </div>
     <!-- Docker -->
     <div class="view" id="view-docker">
-      <div class="sec-head"><h2>容器</h2><button class="btn text" onclick="loadDocker()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
+      <div class="sec-head"><h2>容器</h2><span class="muted">删除容器不影响挂载的宿主目录数据</span><button class="btn text" onclick="backupDockerConfigs()" title="备份所有容器的配置（不含数据）"><svg class="ico"><use href="#i-folder-shared"/></svg>备份配置</button><button class="btn text" onclick="loadDocker()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
       <table class="tbl">
         <thead><tr><th>名称</th><th>镜像</th><th>状态</th><th>操作</th></tr></thead>
         <tbody id="docker-list"></tbody>
@@ -544,7 +544,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
     </div>
     <!-- 软件（只读一览：宿主机直装软件） -->
     <div class="view" id="view-software">
-      <div class="sec-head"><h2>软件</h2><span class="muted">宿主机直装软件 · 只读一览 · 容器在 Docker 页查看</span><button class="btn text" onclick="loadSoftware()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
+      <div class="sec-head"><h2>软件</h2><span class="muted">宿主机直装应用 · 底层系统包已隐藏 · 容器在 Docker 页查看</span><button class="btn text" onclick="loadSoftware()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
       <div id="sw-note" class="muted" style="font-size:var(--fs-label-lg)"></div>
       <div id="sw-list"></div>
     </div>
@@ -1145,6 +1145,7 @@ function loadDocker(){
           '<button class="btn text" onclick="inspectContainer(\''+c.id+'\')">详情</button>'+
           '<button class="btn text" onclick="updateContainer(\''+c.id+'\',\''+esc(c.name)+'\')">升级</button>'+
           '<button class="btn text" onclick="clickContainerName(\''+esc(c.name)+'\')">打开</button>'+
+          '<button class="btn text" style="color:var(--error)" onclick="deleteContainer(\''+c.id+'\',\''+esc(c.name)+'\')">删除</button>'+
         '</td>';
       tr.onclick=function(e){if(e.target.closest('button'))return;inspectContainer(c.id)};
       tb.appendChild(tr);
@@ -1184,7 +1185,30 @@ function deleteImage(id,refs){
       .catch(function(e){toast(e.message,'err')});
   });
 }
-/* 容器 WebUI 导航：地址由用户在弹窗里自行配置（持久化到服务端）。 */
+/* 删除容器 = docker rm（不带 -v）：bind 挂载的宿主目录与命名卷一律保留，
+   qbittorrent 这类带数据的容器只解除“容器↔宿主目录”的映射，数据原地不动 */
+function deleteContainer(id,name){
+  openConfirm('删除容器','确定删除容器 '+name+' ？\n\n仅删除容器本身及其容器内可写层数据；\n挂载的宿主目录（bind mount）与数据卷（volume）不会被删除，数据原地保留。\nqbittorrent 这类带数据的容器删除后，重新用相同目录挂载即可找回数据。',function(){
+    toast('正在删除容器（运行中会先停止）…');
+    api('/v1/docker/containers/'+id+'/delete',{method:'POST'})
+      .then(function(){
+        toast('容器已删除；宿主目录数据已保留','ok');
+        loadDocker();
+      })
+      .catch(function(e){toast(e.message,'err')});
+  });
+}
+/* 一键备份全部容器配置（docker inspect JSON → 数据卷），成功后通知详情
+   （通知由服务端 push_info 写入，前端只 toast，避免 ×N 折叠重复） */
+function backupDockerConfigs(){
+  toast('正在备份容器配置…');
+  api('/v1/docker/backup',{method:'POST'})
+    .then(function(d){
+      toast('备份完成：'+d.path+'（详见通知中心）','ok');
+      refreshNotif();
+    })
+    .catch(function(e){toast('备份失败：'+e.message,'err')});
+}/* 容器 WebUI 导航：地址由用户在弹窗里自行配置（持久化到服务端）。 */
 var webuiCache={};
 function loadWebuiMap(){
   return api('/v1/webui').then(function(list){
@@ -1457,10 +1481,10 @@ function loadAbout(){
     var rows='';
     rows+=agRow('系统',esc(a.os||'Linux'));
     rows+=agRow('设备',esc(a.device||'-'));
-    rows+=agRow('架构',esc(a.arch||'-'));
     rows+=agRow('内核',esc(a.kernel||'-'));
-    rows+=agRow('CPU',esc(a.cpu||'-')+' × '+a.ncpu+' 核');
-    rows+=agRow('温度',(a.cpu_temp!=null?esc(a.cpu_temp.toFixed(0))+'°C':'--'));
+    rows+=agRow('CPU',esc(a.cpu||'-')+' × '+a.ncpu+' 核'+(a.arch?' · '+esc(a.arch):''));
+    rows+=agRow('GPU',esc(a.gpu||'-'));
+    rows+=agRow('CPU 温度',(a.cpu_temp!=null?esc(a.cpu_temp.toFixed(0))+'°C':'--'));
     rows+=agRow('内存',fmtSize(a.mem_total)+(a.swap_total?'（Swap: '+fmtSize(a.swap_total)+'）':''));
     rows+=agRow('IP 地址',esc(a.host_ip||'-')+(a.host_ip6?'<br>'+esc(a.host_ip6):''));
     rows+=agRow('Docker',esc(a.docker_version||'-'));
@@ -1662,15 +1686,31 @@ function swAct(pkg,action){
     openConfirm('停止服务','确定停止 '+pkg+' 服务？停止后该软件暂停工作，可再点「启动」恢复。',function(){doSwAct(pkg,action)});
     return;
   }
+  if(action==='backup-config'){
+    openConfirm('备份配置','确定备份 '+pkg+' 的配置文件？\n\n仅打包配置（/etc 下与 .conf/.service 等，单文件 ≤512KB），不备份数据，存储不会膨胀。',function(){doSwAct(pkg,action)});
+    return;
+  }
+  if(action==='uninstall'){
+    openConfirm('卸载软件','确定卸载 '+pkg+' ？\n\n将在宿主机执行 apt-get purge：删除程序本体与服务单元；\n数据目录（/var/lib/'+pkg+'）与非包内用户数据不会删除，配置文件会先自动备份到 rustasa 数据卷。',function(){doSwAct(pkg,action)});
+    return;
+  }
   doSwAct(pkg,action);
 }
 function doSwAct(pkg,action){
   swActionBusy[pkg]=true;
-  var nameMap={start:'启动',stop:'停止',restart:'重启',upgrade:'升级'};
+  var nameMap={start:'启动',stop:'停止',restart:'重启',upgrade:'升级','backup-config':'备份配置',uninstall:'卸载'};
   toast(nameMap[action]+' '+pkg+' …');
   api('/v1/software/'+encodeURIComponent(pkg)+'/'+action,{method:'POST'})
     .then(function(msg){
-      toast(pkg+' '+nameMap[action]+'完成'+(msg?'：'+msg:''),'ok');
+      if(action==='backup-config'){
+        toast('备份完成：'+(msg||'ok')+'（详见通知中心）','ok');
+        refreshNotif();
+      }else if(action==='uninstall'){
+        toast(pkg+' 已卸载，详见通知','ok');
+        refreshNotif();
+      }else{
+        toast(pkg+' '+nameMap[action]+'完成'+(msg?'：'+msg:''),'ok');
+      }
       loadSoftware();
     })
     .catch(function(e){toast(pkg+' '+nameMap[action]+'失败：'+e.message,'err')})
@@ -1687,7 +1727,7 @@ function loadSoftware(){
   api('/v1/software').then(function(d){
     $('#sw-note').textContent=d.items.length?('共 '+d.items.length+' 个软件 · 数据来源：'+(d.source||'宿主 dpkg 数据库')):'';
     if(!d.items.length){
-      list.innerHTML='<div class="muted" style="padding:10px 4px">未在宿主 dpkg 数据库中发现带主程序的软件。</div>';
+      list.innerHTML='<div class="muted" style="padding:14px 4px;text-align:center">当前系统未安装第三方应用<br><span style="font-size:var(--fs-label-md)">已自动隐藏系统底层组件（bash/apt/驱动库等）；安装 qBittorrent、Syncthing 等应用后会出现在这里</span></div>';
       return;
     }
     list.innerHTML='';
@@ -1699,6 +1739,8 @@ function loadSoftware(){
       else if(s.unit)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
       if(s.unit&&s.running)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
       btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
+      btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'backup-config\')">备份配置</button>';
+      btns+='<button class="btn text" style="color:var(--error)" onclick="swAct(\''+esc(s.pkg)+'\',\'uninstall\')">卸载</button>';
       if(s.webui_port)btns+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开</button>';
       btns+='<button class="btn text" onclick="showSoftwareDetail(swCache[\''+esc(s.pkg)+'\'])">详情</button>';
       btns+='</span>';
@@ -1736,10 +1778,12 @@ function showSoftwareDetail(s){
   else if(s.unit)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
   if(s.unit&&s.running)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
   ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
+  ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'backup-config\')">备份配置</button>';
+  ops+='<button class="btn text" style="color:var(--error)" onclick="swAct(\''+esc(s.pkg)+'\',\'uninstall\')">卸载</button>';
   if(s.webui_port)ops+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开 WebUI</button>';
   openSheet('软件 · '+esc(s.name),'<table class="sw-detail-tbl">'+rows+'</table>'+
     (ops?'<div style="margin-top:14px;display:flex;gap:4px;flex-wrap:wrap">'+ops+'</div>':'')+
-    '<p class="muted" style="font-size:var(--fs-label-lg);margin-top:12px">'+(s.unit?'启停通过宿主 systemd 执行；升级在宿主 chroot 中 apt 完成。':'该软件无服务单元（可能手动运行），仅支持升级。')+'</p>');
+    '<p class="muted" style="font-size:var(--fs-label-lg);margin-top:12px">'+(s.unit?'启停通过宿主 systemd 执行；升级在宿主 chroot 中 apt 完成；备份配置仅打包配置文件（≤512KB/个）；卸载保留数据目录与用户数据。':'该软件无服务单元（可能手动运行），支持升级/备份配置/卸载。')+'</p>');
 }
 function sdRow(k,v){
   return '<tr><td class="k">'+k+'</td><td>'+v+'</td></tr>';
@@ -1807,10 +1851,11 @@ function renderNotifList(){
   var html='';
   notifEvents.forEach(function(e){
     var crash=e.kind==='crash';
+    var kindName=e.target_kind==='container'?'容器':(e.target_kind==='system'?'系统':'软件');
     html+='<div class="nf-item" onclick="openNotifDetail('+e.id+')">'+
       '<span class="nf-ico '+(crash?'crash':'recover')+'"><svg class="ico"><use href="#'+(crash?'i-warn':'i-check')+'"/></svg></span>'+
       '<span class="nf-main"><span class="nf-title">'+(e.read?'':'<span class="nf-unread"></span>')+esc(e.title)+(e.count>1?' <span class="chip webui">×'+e.count+'</span>':'')+'</span>'+
-      '<span class="nf-sub">'+esc(e.target_kind==='container'?'容器':'软件')+' · '+esc(e.target)+'</span></span>'+
+      '<span class="nf-sub">'+kindName+' · '+esc(e.target)+'</span></span>'+
       '<span class="nf-time">'+esc(notifTime(e.ts))+'</span></div>';
   });
   host.innerHTML=html;
@@ -1823,10 +1868,16 @@ function openNotifDetail(id){
   $('#notif-markread').classList.add('hidden');
   $('#notif-title').textContent=e.title;
   var lines=(e.detail||[]).map(function(l){return '<div class="nf-dline">'+esc(l)+'</div>'}).join('');
+  var jump='';
+  if(e.target_kind==='container'){
+    jump='<button class="btn tonal" style="height:34px" onclick="closeNotifDrawer();$all(\'.rail-item\').forEach(function(n){n.classList.toggle(\'active\',n.dataset.view===\'docker\')});$all(\'.view\').forEach(function(v){v.classList.remove(\'active\')});$(\'#view-docker\').classList.add(\'active\');activeView=\'docker\';loadDocker()">前往 Docker 页查看</button>';
+  }else if(e.target_kind==='software'){
+    jump='<button class="btn tonal" style="height:34px" onclick="closeNotifDrawer();$all(\'.rail-item\').forEach(function(n){n.classList.toggle(\'active\',n.dataset.view===\'software\')});$all(\'.view\').forEach(function(v){v.classList.remove(\'active\')});$(\'#view-software\').classList.add(\'active\');activeView=\'software\';loadSoftware()">前往软件页查看</button>';
+  }else{
+    jump='<button class="btn tonal" style="height:34px" onclick="closeNotifDrawer();$all(\'.rail-item\').forEach(function(n){n.classList.toggle(\'active\',n.dataset.view===\'about\')});$all(\'.view\').forEach(function(v){v.classList.remove(\'active\')});$(\'#view-about\').classList.add(\'active\');activeView=\'about\';loadAbout()">前往关于本机查看</button>';
+  }
   $('#notif-body').innerHTML='<div class="nf-detail">'+lines+
-    '<div class="nf-dline" style="margin-top:8px">'+(e.target_kind==='container'
-      ?'<button class="btn tonal" style="height:34px" onclick="closeNotifDrawer();$all(\'.rail-item\').forEach(function(n){n.classList.toggle(\'active\',n.dataset.view===\'docker\')});$all(\'.view\').forEach(function(v){v.classList.remove(\'active\')});$(\'#view-docker\').classList.add(\'active\');activeView=\'docker\';loadDocker()">前往 Docker 页查看</button>'
-      :'<button class="btn tonal" style="height:34px" onclick="closeNotifDrawer();$all(\'.rail-item\').forEach(function(n){n.classList.toggle(\'active\',n.dataset.view===\'software\')});$all(\'.view\').forEach(function(v){v.classList.remove(\'active\')});$(\'#view-software\').classList.add(\'active\');activeView=\'software\';loadSoftware()">前往软件页查看</button>')+'</div></div>';
+    '<div class="nf-dline" style="margin-top:8px">'+jump+'</div></div>';
   if(!e.read)api('/v1/notifications/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[e.id]})})
     .then(function(){e.read=true;notifUnread=notifEvents.filter(function(x){return !x.read}).length;notifBell()})
     .catch(function(){});
@@ -1864,6 +1915,12 @@ function notifTime(ts){
   var p=function(n){return (n<10?'0':'')+n};
   return (d.getMonth()+1)+'月'+d.getDate()+'日 '+p(d.getHours())+':'+p(d.getMinutes());
 }
+/* 详情行里的时间戳：后端只存 epoch，前端本地化渲染（时区一致） */
+function localHm(ts){
+  var d=new Date(ts*1000);
+  var p=function(n){return (n<10?'0':'')+n};
+  return p(d.getFullYear())+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+}
 
 /* ============ 启动 ============ */
 var booted=false;
@@ -1897,6 +1954,5 @@ fetch('/v1/auth/state').then(function(r){return r.json()}).then(function(j){
   showGateErr('无法连接后端服务，请确认容器正在运行');
 });
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"f836d0248f314530966414d8b834797e","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

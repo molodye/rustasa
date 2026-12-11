@@ -1,6 +1,6 @@
 [package]
 name = "rustasa"
-version = "0.10.0"
+version = "0.10.2"
 edition = "2021"
 description = "Rustasa - lightweight CasaOS-lite: file browser, SMB/WebDAV shares, SSH web terminal, CPU/RAM monitor, Docker container panel"
 license = "Apache-2.0"

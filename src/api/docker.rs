@@ -114,6 +114,157 @@ pub async fn restart_container(Path(id): Path<String>) -> Json<CasaResult<String
     }
 }
 
+/// POST /v1/docker/containers/:id/delete — remove the container, KEEPING data.
+/// Running containers are stopped FIRST (no -f / SIGKILL: qBittorrent and
+/// friends get a clean SIGTERM so in-flight writes flush). Plain `docker rm`
+/// without -v: bind-mounted host dirs and named volumes survive; only the
+/// container's writable layer goes. The host↔container mapping ends because
+/// the container object itself is gone — exactly the qBittorrent case.
+pub async fn delete_container(Path(id): Path<String>) -> Json<CasaResult<String>> {
+    let name = container_name_of(&id);
+    let out = tokio::task::spawn_blocking(move || {
+        // stop first if running (docker rm refuses running containers)
+        let running = std::process::Command::new("docker")
+            .args(["inspect", "--format", "{{.State.Running}}", &id])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
+            .unwrap_or(false);
+        if running {
+            crate::api::notify::mark_expected_for("container", &name, 120);
+            let st = std::process::Command::new("docker").args(["stop", &id]).output();
+            if let Ok(o) = st {
+                if !o.status.success() {
+                    return (
+                        false,
+                        format!(
+                            "停止容器失败: {}",
+                            String::from_utf8_lossy(&o.stderr).trim()
+                        ),
+                    );
+                }
+            }
+        }
+        let rm = std::process::Command::new("docker")
+            .args(["rm", &id]) // deliberately NO -v: never touch volumes
+            .output();
+        match rm {
+            Ok(o) => {
+                let all = format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&o.stdout),
+                    String::from_utf8_lossy(&o.stderr)
+                );
+                (o.status.success(), all)
+            }
+            Err(e) => (false, e.to_string()),
+        }
+    })
+    .await
+    .unwrap_or((false, "docker rm failed".to_string()));
+    let (ok, all) = out;
+    if ok {
+        Json(CasaResult::ok("deleted".into()))
+    } else {
+        let msg = all.lines().filter(|l| !l.trim().is_empty()).next_back()
+            .unwrap_or("remove failed").to_string();
+        Json(CasaResult::err(500, &msg))
+    }
+}
+
+#[derive(Serialize)]
+pub struct BackupResult {
+    /// absolute path of the backup file inside the rustasa data volume
+    pub path: String,
+    /// how many containers were captured
+    pub containers: usize,
+    /// human-readable file size
+    pub size: String,
+    /// "YYYY-MM-DD HH:MM" (UTC-naive, same style as the rest of the UI)
+    pub at: String,
+}
+
+fn fmt_bytes(n: u64) -> String {
+    if n >= 1024 * 1024 {
+        format!("{:.1} MB", n as f64 / 1024.0 / 1024.0)
+    } else if n >= 1024 {
+        format!("{:.1} KB", n as f64 / 1024.0)
+    } else {
+        format!("{} B", n)
+    }
+}
+
+/// POST /v1/docker/backup — one-shot backup of EVERY container's config
+/// (full `docker inspect` JSON: image, cmd, env, ports, mounts, restart policy),
+/// written into the rustasa data volume. Data (bind mounts / volumes) is NOT
+/// copied — that is the point: config only, so storage never balloons.
+pub async fn backup_containers(headers: axum::http::HeaderMap) -> Json<CasaResult<BackupResult>> {
+    if crate::api::auth::guard(&headers).is_err() {
+        return Json(CasaResult::err(401, "未登录"));
+    }
+    let res = tokio::task::spawn_blocking(|| -> Result<BackupResult, String> {
+        let ids_out = std::process::Command::new("docker")
+            .args(["ps", "-aq"])
+            .output()
+            .map_err(|e| format!("docker 执行失败: {}", e))?;
+        if !ids_out.status.success() {
+            return Err("无法列出容器（docker daemon 无响应？）".into());
+        }
+        let ids: Vec<String> = String::from_utf8_lossy(&ids_out.stdout)
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+        if ids.is_empty() {
+            return Err("当前没有任何容器，无需备份".into());
+        }
+        let insp = std::process::Command::new("docker")
+            .arg("inspect")
+            .args(&ids)
+            .output()
+            .map_err(|e| format!("docker inspect 失败: {}", e))?;
+        if !insp.status.success() {
+            return Err("docker inspect 失败".into());
+        }
+        // pretty-print for readability; trivial extra bytes
+        let raw: serde_json::Value = serde_json::from_slice(&insp.stdout)
+            .map_err(|e| format!("解析 inspect 输出失败: {}", e))?;
+        let json = serde_json::to_string_pretty(&raw).unwrap_or_else(|_| "{}".into());
+        let ts = crate::api::notify::now_secs();
+        let dir = "/var/lib/rustasa/backups";
+        std::fs::create_dir_all(dir).map_err(|e| format!("创建备份目录失败: {}", e))?;
+        let path = format!("{}/docker-configs-{}.json", dir, ts);
+        std::fs::write(&path, &json).map_err(|e| format!("写入备份失败: {}", e))?;
+        let n = raw.as_array().map(|a| a.len()).unwrap_or(ids.len());
+        Ok(BackupResult {
+            path,
+            containers: n,
+            size: fmt_bytes(json.len() as u64),
+            // epoch seconds as string — the UI localizes it (B14)
+            at: ts.to_string(),
+        })
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    match res {
+        Ok(r) => {
+            // persistent notification so the bell shows where the file landed
+            crate::api::notify::push_info(
+                "容器配置已备份",
+                vec![
+                    format!("已保存 {} 个容器的完整配置（不含数据）", r.containers),
+                    format!("备份文件：{}", r.path),
+                    format!("大小：{}（文件名时间戳即备份时刻）", r.size),
+                    "恢复提示：文件为 docker inspect 原始 JSON，可用 docker run 参数或 compose 对照重建容器".into(),
+                ],
+            );
+            Json(CasaResult::ok(r))
+        }
+        Err(e) => Json(CasaResult::err(500, &e)),
+    }
+}
+
 /// Resolve a container id (prefix ok) to its name for the notification center.
 fn container_name_of(id: &str) -> String {
     let out = std::process::Command::new("docker")

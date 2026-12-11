@@ -1,9 +1,10 @@
-//! Software inventory panel (read-only overview).
+//! Software inventory panel (applications only since v0.10.2).
 //!
-//! Philosophy: this is a dashboard, not a package manager. It shows what is
-//! installed on the HOST (the dpkg world) and whether each piece of software is
-//! currently running — nothing more. Docker containers are a separate world and
-//! never appear here.
+//! Philosophy: a managed-app dashboard. It shows APPLICATIONS installed on the
+//! HOST (the dpkg world) — their state, actions (start/stop/restart/upgrade/
+//! backup-config/uninstall) and nothing more. Docker containers are a separate
+//! world and never appear here; OS plumbing (bash, apt, libraries) is filtered
+//! out by is_user_app().
 //!
 //! "Software" = a dpkg package that ships a main binary in /usr/bin or /usr/sbin.
 //! Libraries / -data / -doc / -common helper packages are filtered out.
@@ -24,6 +25,95 @@ const DPKG_STATUS: [&str; 2] = [
     "/host/var/lib/dpkg/status",
     "/var/lib/dpkg/status", // fallback when rustasa runs bare on the host
 ];
+
+// ============ app-vs-system-package classification ============
+//
+// Goal (v0.10.2): show APPLICATIONS the user installed (qBittorrent, Syncthing,
+// Jellyfin…), hide OS plumbing (bash, apt, coreutils…). Three signals, cheapest
+// first — everything is pure file reads on already-parsed dpkg data:
+//
+// 1. SYSTEM_BLACKLIST — known OS infrastructure, always hidden. Prefix "!" means
+//    "hide even if it has a unit/whitelist hit" (the truly core packages).
+// 2. APP_WHITELIST — common NAS/home-server apps; shown even without a unit.
+// 3. has a systemd/init unit file — any package that ships a service is
+//    user-facing enough to manage, so it passes.
+// Everything else (CLI tools with neither signal) is hidden.
+const SYSTEM_BLACKLIST: &[&str] = &[
+    // core system
+    "!bash", "!dash", "!coreutils", "!dpkg", "!apt", "!apt-utils", "!aptitude",
+    "!systemd", "!systemd-sysv", "!udev", "!dbus", "!util-linux", "!init",
+    "!login", "!passwd", "!e2fsprogs", "!glibc", "!libc6", "!gcc", "!g++",
+    "!make", "!perl", "!python3", "!python3-minimal", "!ruby", "!tar", "!gzip",
+    "!xz-utils", "!bzip2", "!zstd", "!cpio", "!findutils", "!grep", "!sed",
+    "!gawk", "!mawk", "!diffutils", "!patch", "!less", "!procps", "!psmisc",
+    "!net-tools", "!iproute2", "!iputils-ping", "!traceroute", "!curl", "!wget",
+    "!openssh-client", "!ca-certificates", "!openssl", "!gnupg", "!gpgv",
+    "!sudo", "!logrotate", "!rsyslog", "!cron", "!anacron", "!at", "!lsof",
+    "!strace", "!htop", "!vim", "!vim-tiny", "!nano", "!file", "!hostname",
+    "!adduser", "!sysvinit-utils", "!startpar", "!lsb-base",
+    "!init-system-helpers", "!debconf", "!debianutils", "!sysv-rc", "!insserv",
+    "!kmod", "!mount", "!fdisk", "!parted", "!hdparm", "!smartmontools",
+    "!nvme-cli", "!ifupdown", "!isc-dhcp-client", "!netbase", "!rdate",
+    // runtimes / shells users rarely mean when they say "软件"
+    "php*-cli", "php*-common", "php*-fpm", "perl-base", "python3-apt",
+    "python3-dbus", "python3-gi", "nodejs", "openjdk-*", "default-jre",
+    "default-jdk", "openjdk-*-jre", "openjdk-*-headless",
+    // families by suffix
+    "*-dev", "*-dbg", "*-doc", "*-examples", "*-l10n", "*-locale",
+];
+const APP_WHITELIST: &[&str] = &[
+    "qbittorrent-nox", "qbittorrent", "transmission-daemon", "transmission-cli",
+    "syncthing", "jellyfin", "jellyfin-server", "emby-server", "plexmediaserver",
+    "minidlna", "readymediaproxy", "aria2", "nzbget", "sabnzbdplus",
+    "sonarr", "radarr", "prowlarr", "lidarr", "bazarr", "jackett",
+    "navidrome", "airsonic", "gonic", "koel", "komga", "calibre-web", "kavita",
+    "nextcloud", "owncloud", "seafile", "filebrowser", "minio",
+    "gitea", "forgejo", "gitlab", "woodpecker", "drone",
+    "vaultwarden", "bitwarden", "nzbhydra2", "overseerr", "jellyseerr",
+    "tautulli", "uptime-kuma", "homeassistant", "homebridge", "zigbee2mqtt",
+    "node-red", "grafana", "prometheus", "influxdb", "loki", "cockpit",
+    "webmin", "cockpit-*", "zfsutils-linux", "mergerfs", "snapraid",
+    "samba", "samba-common-bin", "nfs-kernel-server", "proftpd-basic",
+    "vsftpd", "pure-ftpd", "nginx", "apache2", "caddy", "lighttpd",
+    "mariadb-server", "postgresql", "redis-server", "memcached",
+    "frp", "rathole", "n2n", "wireguard", "tailscale", "zerotier-one",
+    "openvpn", "xmrig", "fluent-bit", "netdata", "glances", "vnstat",
+];
+
+/// glob-ish match supporting `*` anywhere (prefix / infix / suffix) and an
+/// optional `!` hard-hide marker that is stripped BEFORE matching (it is a
+/// blacklist-lane flag, not part of the package name).
+fn glob_match(pattern: &str, name: &str) -> bool {
+    let pattern = pattern.strip_prefix('!').unwrap_or(pattern);
+    match pattern.split_once('*') {
+        None => pattern == name,
+        Some((pre, suf)) => {
+            name.len() >= pre.len() + suf.len()
+                && name.starts_with(pre)
+                && name.ends_with(suf)
+        }
+    }
+}
+
+fn list_matches(list: &[&str], name: &str) -> bool {
+    list.iter().any(|p| glob_match(p, name))
+}
+
+/// Should this package show in the software panel?
+fn is_user_app(pkg: &str, has_unit: bool) -> bool {
+    // hard-hide: OS core, even if something else matched
+    if list_matches(SYSTEM_BLACKLIST, pkg) {
+        return false;
+    }
+    if list_matches(APP_WHITELIST, pkg) {
+        return true;
+    }
+    // generic families that indicate a user-facing service
+    if pkg.ends_with("-server") || pkg.ends_with("-daemon") {
+        return true;
+    }
+    has_unit
+}
 
 fn proc_root() -> &'static str {
     if std::path::Path::new("/host/proc").is_dir() {
@@ -125,9 +215,12 @@ fn parse_dpkg() -> Vec<DpkgEntry> {
     let mut version = String::new();
     let mut size_kb: u64 = 0;
     let mut flush = |pkg: &mut String, status: &mut String, desc: &mut String, version: &mut String, size_kb: &mut u64, out: &mut Vec<DpkgEntry>| {
-        // dpkg status: "Status: install ok installed" — accept only fully installed
+        // dpkg status: "Status: install ok installed" — accept only fully installed.
+        // The old blanket `!pkg.starts_with("lib")` ban ate real applications
+        // (libreoffice, lm-sensors, libvirt-daemon…). True library packages have
+        // no /usr/bin binary and are dropped by the bins.is_empty() check below;
+        // the v0.10.2 is_user_app() filter does the final curation.
         let keep = *status == "install ok installed"
-            && !pkg.starts_with("lib")
             && !(pkg.ends_with("-data")
                 || pkg.ends_with("-doc")
                 || pkg.ends_with("-common")
@@ -257,6 +350,13 @@ fn find_unit_uncached(pkg: &str) -> String {
                 "/host/usr/lib/systemd/system",
             ] {
                 if std::path::Path::new(format!("{}/{}.service", dir, short).as_str()).is_file() {
+                    // A template unit ("syncthing@.service") cannot be
+                    // started directly — it needs an instance name. Report ""
+                    // so the UI hides start/stop instead of showing a button
+                    // that always fails.
+                    if short.ends_with('@') {
+                        return String::new();
+                    }
                     return u.to_string();
                 }
             }
@@ -493,6 +593,12 @@ pub fn read_software() -> SoftwareList {
 
     let mut items: Vec<SoftwareInfo> = Vec::new();
     for e in parse_dpkg_cached() {
+        // v0.10.2 app-filter: hide OS plumbing, show applications. Unit lookup
+        // happens first so the filter can use it.
+        let unit = find_unit(&e.pkg);
+        if !is_user_app(&e.pkg, !unit.is_empty()) {
+            continue;
+        }
         // is any of this package's binaries alive right now?
         let live: Vec<&LiveProc> = procs
             .iter()
@@ -518,7 +624,7 @@ pub fn read_software() -> SoftwareList {
         }
         items.push(SoftwareInfo {
             name: e.pkg.clone(),
-            unit: find_unit(&e.pkg),
+            unit,
             webui_port: webui_port_for(&e.pkg, &ports),
             pkg: e.pkg.clone(),
             desc: e.desc.lines().next().unwrap_or("").to_string(),
@@ -588,20 +694,26 @@ pub struct UnitReq {
     pub unit: String,
 }
 
-fn nsenter_systemd(action: &str, unit: &str) -> Result<String, String> {    if !unit
+fn nsenter_systemd(action: &str, unit: &str) -> Result<String, String> {
+    if !unit
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' || c == '@')
     {
         return Err("非法 unit 名".into());
     }
-    // nsenter -t 1 resolves PID 1 in OUR namespace. Without --pid=host that is
-    // the container's own sh/rustasa, not the host systemd — detect that and
-    // fail with an actionable message instead of a confusing systemctl error.
-    let host_pid1 = std::fs::read_to_string("/host/proc/1/comm").unwrap_or_default();
-    if host_pid1.trim() != "systemd" && host_pid1.trim() != "init" {
-        return Err(
-            "无法定位宿主 systemd：请在 run 命令中追加 --pid=host 并重建容器".into(),
-        );
+    // nsenter -t 1 resolves PID 1 in OUR pid namespace. With --pid=host that IS
+    // the host systemd; without it, it's our own sh/rustasa. The correct probe
+    // is therefore OUR /proc/1/comm (same namespace nsenter will target) — the
+    // old /host/proc/1/comm read the HOST side and passed the guard even when
+    // --pid=host was missing, leaving a confusing systemctl failure downstream.
+    let pid1 = std::fs::read_to_string("/proc/1/comm").unwrap_or_default();
+    match pid1.trim() {
+        "systemd" | "init" => {}
+        _ => {
+            return Err(
+                "无法定位宿主 systemd：请在 run 命令中追加 --pid=host 并重建容器".into(),
+            )
+        }
     }
     let out = std::process::Command::new("nsenter")
         .args(["-t", "1", "-m", "-u", "-i", "-n", "systemctl", action, unit])
@@ -620,6 +732,8 @@ fn nsenter_systemd(action: &str, unit: &str) -> Result<String, String> {    if !
 
 /// POST /v1/software/:pkg/start|stop|restart — run systemctl in the host namespace.
 /// `upgrade` runs `apt-get install --only-upgrade <pkg>` in a chroot.
+/// `backup-config` snapshots config files (never data) into the rustasa volume.
+/// `uninstall` apt-purges the package, KEEPING data/config on disk.
 pub async fn software_action(
     headers: axum::http::HeaderMap,
     axum::extract::Path((pkg, action)): axum::extract::Path<(String, String)>,
@@ -627,7 +741,10 @@ pub async fn software_action(
     if crate::api::auth::guard(&headers).is_err() {
         return Json(crate::state::Result::err(401, "未登录"));
     }
-    if !matches!(action.as_str(), "start" | "stop" | "restart" | "upgrade") {
+    if !matches!(
+        action.as_str(),
+        "start" | "stop" | "restart" | "upgrade" | "backup-config" | "uninstall"
+    ) {
         return Json(crate::state::Result::err(400, "不支持的操作"));
     }
     if !pkg
@@ -636,12 +753,23 @@ pub async fn software_action(
     {
         return Json(crate::state::Result::err(400, "非法包名"));
     }
-    // deliberate action: suppress the crash alarm for this software
-    crate::api::notify::mark_expected("software", &pkg);
+    // deliberate action: suppress the crash alarm for this software.
+    // Long operations (apt upgrade/purge easily exceed 90s) get a 600s window —
+    // with the default 90s the service restart at the end of a slow upgrade
+    // landed OUTSIDE the grace period and raised a false "意外停止" alarm.
+    if matches!(action.as_str(), "upgrade" | "uninstall") {
+        crate::api::notify::mark_expected_for("software", &pkg, 600);
+    } else {
+        crate::api::notify::mark_expected("software", &pkg);
+    }
     let res = tokio::task::spawn_blocking(move || -> Result<String, String> {
         // find the unit fresh (list view may be stale)
         let unit = find_unit(&pkg);
-        if action == "upgrade" {
+        if action == "backup-config" {
+            backup_software_config(&pkg, &unit)
+        } else if action == "uninstall" {
+            uninstall_software(&pkg, &unit)
+        } else if action == "upgrade" {
             let out = std::process::Command::new("chroot")
                 .args([
                     "/host",
@@ -682,4 +810,214 @@ pub async fn software_action(
         Ok(msg) => Json(crate::state::Result::ok(msg)),
         Err(e) => Json(crate::state::Result::err(500, &e)),
     }
+}
+
+// ============ backup-config & uninstall (v0.10.2) ============
+
+/// Where software backups land (inside the rustasa data volume → survives
+/// container rebuilds, excluded from the zip download root by being nested).
+const SW_BACKUP_DIR: &str = "/var/lib/rustasa/backups/software";
+
+/// Well-known config roots (kept for documentation; file selection actually
+/// walks the package's dpkg .list, which is cheaper and exact).
+const _CONFIG_DIRS: [&str; 4] = [
+    "/host/etc",
+    "/host/var/lib", // only small conf files picked below, never whole dirs
+    "/etc",
+    "/var/lib",
+];
+/// hard size cap per config file (a "config" bigger than this is data by definition)
+const CONFIG_FILE_CAP: u64 = 512 * 1024;
+/// total cap for one package's backup archive
+const BACKUP_TOTAL_CAP: u64 = 16 * 1024 * 1024;
+
+/// Collect config files belonging to a package from its dpkg .list: files under
+/// /etc, plus the package's conf under /var/lib/<pkg> *when tiny* — everything
+/// else (media, downloads, databases) is data and is skipped.
+fn collect_config_paths(pkg: &str, unit: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let list = std::fs::read_to_string(format!("/host/var/lib/dpkg/info/{}.list", pkg))
+        .or_else(|_| std::fs::read_to_string(format!("/var/lib/dpkg/info/{}.list", pkg)))
+        .unwrap_or_default();
+    for line in list.lines() {
+        let l = line.trim().trim_start_matches("/host");
+        if l.is_empty() {
+            continue;
+        }
+        let keep = l.starts_with("/etc/")
+            || l.ends_with(".conf")
+            || l.ends_with(".cfg")
+            || l.ends_with(".service")
+            || l.starts_with("/etc/default/")
+            || l.starts_with("/etc/init.d/");
+        if !keep {
+            continue;
+        }
+        let host_path = format!("/host{}", l);
+        let p = if std::path::Path::new(&host_path).is_file() { host_path } else { l.to_string() };
+        if std::path::Path::new(&p).is_file() {
+            out.push(p);
+        }
+    }
+    // unit file itself (might live outside the package list, e.g. drop-ins)
+    if !unit.is_empty() {
+        let short = unit.trim_end_matches(".service");
+        for dir in [
+            "/host/etc/systemd/system",
+            "/host/lib/systemd/system",
+            "/host/usr/lib/systemd/system",
+            "/etc/systemd/system",
+        ] {
+            let p = format!("{}/{}.service", dir, short);
+            if std::path::Path::new(&p).is_file() {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Build a tiny tar-like JSON bundle (files ≤512KB each, ≤16MB total): simplest
+/// lossless container without shelling out to tar/zip. Human-readable.
+fn backup_software_config(pkg: &str, unit: &str) -> Result<String, String> {
+    std::fs::create_dir_all(SW_BACKUP_DIR).map_err(|e| format!("创建备份目录失败: {}", e))?;
+    let paths = collect_config_paths(pkg, unit);
+    if paths.is_empty() {
+        return Err("未找到该软件的配置文件（可能纯数据型软件，无需备份）".into());
+    }
+    let mut files: Vec<serde_json::Value> = Vec::new();
+    let mut total: u64 = 0;
+    for p in &paths {
+        if total >= BACKUP_TOTAL_CAP {
+            break;
+        }
+        let md = match std::fs::metadata(p) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if !md.is_file() || md.len() > CONFIG_FILE_CAP {
+            continue;
+        }
+        if total + md.len() > BACKUP_TOTAL_CAP {
+            continue;
+        }
+        if let Ok(content) = std::fs::read(p) {
+            total += md.len();
+            files.push(serde_json::json!({
+                "path": p.trim_start_matches("/host"),
+                "content_base64": base64_encode(&content),
+            }));
+        }
+    }
+    if files.is_empty() {
+        return Err("配置文件均超出大小上限，未生成备份".into());
+    }
+    let ts = crate::api::notify::now_secs();
+    let path = format!("{}/{}-{}.json", SW_BACKUP_DIR, pkg, ts);
+    let json = serde_json::json!({
+        "pkg": pkg,
+        "unit": unit,
+        "created": ts,
+        "files": files,
+    });
+    std::fs::write(&path, serde_json::to_string(&json).unwrap_or_default())
+        .map_err(|e| format!("写入备份失败: {}", e))?;
+    Ok(format!("{} 个配置文件 → {}", files.len(), path))
+}
+
+fn b64_table() -> &'static [u8; 64] {
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+}
+
+fn base64_encode(data: &[u8]) -> String {
+    let t = b64_table();
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for ch in data.chunks(3) {
+        let b = [
+            ch[0],
+            *ch.get(1).unwrap_or(&0),
+            *ch.get(2).unwrap_or(&0),
+        ];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(t[(n >> 18) as usize & 63] as char);
+        out.push(t[(n >> 12) as usize & 63] as char);
+        out.push(if ch.len() > 1 { t[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if ch.len() > 2 { t[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// apt-get purge the package. Data safety: dpkg purge removes files the
+/// package OWNS (its .list) — that CAN include /var/lib/<pkg> itself for
+/// packages that ship their data dir in the list. So we move the data dir
+/// aside BEFORE purging when it exists, and report exactly where it went.
+/// (The old "purge never deletes data" claim was wrong — see review B7.)
+fn uninstall_software(pkg: &str, unit: &str) -> Result<String, String> {
+    // stop the service first so files aren't mid-write during removal
+    if !unit.is_empty() {
+        let _ = nsenter_systemd("stop", unit);
+    }
+    // snapshot configs (≤ caps) so "卸载了但配置还在" is always true
+    let backup_note = backup_software_config(pkg, unit).unwrap_or_else(|e| format!("配置备份跳过：{}", e));
+    // move the data dir out of dpkg's reach BEFORE purge (mv within the same
+    // filesystem is instant regardless of size — no copy, no SSD wear)
+    let data_dir = format!("/host/var/lib/{}", pkg);
+    let data_note = if std::path::Path::new(&data_dir).is_dir() {
+        let rescue = format!("/var/lib/rustasa/uninstall-data/{}-{}", pkg, crate::api::notify::now_secs());
+        let host_rescue = format!("/host{}", rescue);
+        if std::fs::create_dir_all(std::path::Path::new(&host_rescue).parent().unwrap())
+            .is_ok()
+        {
+            match std::fs::rename(&data_dir, &host_rescue) {
+                Ok(()) => format!(
+                    "数据目录已转移保留：{} （容器内路径 /host{}，宿主机实际路径 {}）",
+                    rescue, rescue, rescue
+                ),
+                Err(_) => {
+                    // cross-device? keep dir in place and warn honestly
+                    format!("注意：数据目录 /var/lib/{} 无法转移（跨文件系统），purge 可能删除包内数据文件，请手动检查", pkg)
+                }
+            }
+        } else {
+            format!("注意：无法创建救援目录 /var/lib/rustasa/uninstall-data/，数据目录 /var/lib/{} 未转移，请手动检查", pkg)
+        }
+    } else {
+        "该包没有 /var/lib 数据目录；包清单之外的用户数据本来就不会被删".into()
+    };
+    let out = std::process::Command::new("chroot")
+        .args([
+            "/host",
+            "/usr/bin/env",
+            "DEBIAN_FRONTEND=noninteractive",
+            "apt-get",
+            "purge",
+            "-y",
+            "-o",
+            "Dpkg::Options::=--force-confold",
+            pkg,
+        ])
+        .output()
+        .map_err(|e| format!("apt 执行失败: {}", e))?;
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if !out.status.success() {
+        return Err(format!(
+            "apt 卸载失败: {}",
+            all.lines().filter(|l| !l.trim().is_empty()).next_back().unwrap_or("未知错误")
+        ));
+    }
+    crate::api::notify::push_info(
+        &format!("{} 已卸载", pkg),
+        vec![
+            backup_note,
+            data_note,
+            "服务单元已停止并随包移除；如需恢复请重新安装".into(),
+        ],
+    );
+    Ok(format!("已卸载 {}；{}", pkg, backup_note))
 }
