@@ -9,7 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # generate lock + fetch deps once (cache layer).
-# Cargo.lock is committed (reproducible builds); COPY it when present.
+# Cargo.lock is NOT committed to the repo; it is generated here at build time
+# (from Cargo.toml, against the stub src) and reused for the real build below.
 COPY Cargo.toml Cargo.lock* ./
 RUN mkdir -p src && echo "" > src/lib.rs && echo "" > src/main.rs \
     && cargo generate-lockfile \
@@ -18,7 +19,9 @@ RUN mkdir -p src && echo "" > src/lib.rs && echo "" > src/main.rs \
 # compile real source
 COPY src ./src
 COPY Cargo.lock* ./
-# bake the git tag (e.g. v0.8) into the binary for the About panel
+# bake the build identity into the binary for the About panel: the git tag
+# (e.g. v0.10.2) on tag builds, 'latest' on branch builds (binary then reports
+# its Cargo package version instead).
 ARG VERSION=dev
 ENV RUSTASA_VERSION=${VERSION}
 RUN cargo build --release --locked || cargo build --release
@@ -29,8 +32,9 @@ RUN cargo build --release --locked || cargo build --release
 # "GLIBC_2.xx not found". Same-release builder+runtime keeps them in step.
 FROM debian:trixie-slim
 
-# Image metadata: VERSION is injected by CI (github.ref_name, e.g. v0.6) at build time,
-# so `docker inspect ghcr.io/molodye/rustasa:v0.6` shows which release built this image.
+# Image metadata: VERSION is injected by CI at build time — the git tag
+# (e.g. v0.10.2) on tag builds, 'latest' on branch builds — so
+# `docker inspect ghcr.io/molodye/rustasa:v0.10.2` shows which release built this image.
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="rustasa" \
       org.opencontainers.image.description="Lightweight CasaOS-lite NAS UI (single Rust binary)" \
