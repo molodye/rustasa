@@ -1011,6 +1011,9 @@ fn uninstall_software(pkg: &str, unit: &str) -> Result<String, String> {
             all.lines().filter(|l| !l.trim().is_empty()).next_back().unwrap_or("未知错误")
         ));
     }
+    // final summary FIRST (borrows backup_note), then move it into the Vec —
+    // one String, zero clones, no E0382 (moved at line 1017 before, reused at 1022)
+    let summary = format!("已卸载 {}；{}", pkg, backup_note);
     crate::api::notify::push_info(
         &format!("{} 已卸载", pkg),
         vec![
@@ -1019,5 +1022,5 @@ fn uninstall_software(pkg: &str, unit: &str) -> Result<String, String> {
             "服务单元已停止并随包移除；如需恢复请重新安装".into(),
         ],
     );
-    Ok(format!("已卸载 {}；{}", pkg, backup_note))
+    Ok(summary)
 }
