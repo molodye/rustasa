@@ -542,11 +542,12 @@ pub struct AboutInfo {
     pub homepage: String,
 }
 
-/// Compile-time rustasa version: CI injects RUSTASA_VERSION (git tag, e.g. v0.8)
-/// via Dockerfile ENV; local builds fall back to the Cargo package version.
+/// Compile-time rustasa version: CI injects RUSTASA_VERSION — the git tag
+/// (e.g. v0.10.2) on tag builds, 'latest' on branch builds — via Dockerfile
+/// ENV; anything else falls back to the Cargo package version.
 fn rustasa_version() -> String {
     let v = match option_env!("RUSTASA_VERSION") {
-        Some(v) if !v.is_empty() && v != "dev" => v.to_string(),
+        Some(v) if !v.is_empty() && v != "dev" && v != "latest" => v.to_string(),
         _ => env!("CARGO_PKG_VERSION").to_string(),
     };
     if v.starts_with('v') { v } else { format!("v{}", v) }
