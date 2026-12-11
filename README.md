@@ -91,7 +91,7 @@ docker exec -it rustasa rustasa reset-password
 
 ## 构建
 
-GitHub Actions（`.github/workflows/docker-build.yml`）在 `main` 分支 push 时自动构建 `linux/arm64, linux/amd64, linux/riscv64` 三架构镜像并推送到 GHCR；**打 `v*` 标签（如 v0.10.2）时额外产出对应版本镜像**，镜像元数据含版本号（`org.opencontainers.image.version`），且版本号编译期注入程序（关于本机可见）：
+GitHub Actions（`.github/workflows/docker-build.yml`）在 `main` 分支 push 时自动构建 `linux/arm64, linux/amd64, linux/riscv64` 三架构镜像并推送到 GHCR；**打 `v*` 标签（如 v0.10.2）时额外产出对应版本镜像**，镜像元数据含版本号（`org.opencontainers.image.version`），且版本号编译期注入程序（关于本机可见）：tag 构建显示标签版本（如 v0.10.2），分支构建（:latest）显示 Cargo 包版本，同样为 v0.10.2：
 
 ```
 ghcr.io/molodye/rustasa:latest   # 始终指向最新
