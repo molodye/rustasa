@@ -36,8 +36,11 @@ jobs:
           context: .
           platforms: linux/arm64,linux/amd64,linux/riscv64
           push: true
+          # tag push → inject the tag (v0.10.2); branch push → 'latest' so the
+          # binary falls back to the Cargo package version (About shows v0.10.2
+          # on :latest instead of a bogus "vmain").
           build-args: |
-            VERSION=${{ github.ref_name }}
+            VERSION=${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
           tags: |
             ghcr.io/molodye/rustasa:latest
             ghcr.io/molodye/rustasa:${{ github.ref_name }}
