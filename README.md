@@ -2,13 +2,13 @@
 
 轻量化的 CasaOS 精简版，Rust 单二进制实现。只保留核心功能 + 监控 + Docker 容器面板，不含应用商店 / 在线安装镜像。
 
-**当前版本：v0.10.2** —— Docker/软件面板补齐**删除与备份配置**操作（数据永不误删），软件列表**只看应用不看系统件**，通知中心扩展**系统级告警**（磁盘/温度），新增 **RISC-V** 平台镜像。
+**当前版本：v0.10.4** —— 软件面板重构为**应用/系统组件双区**（五层分类策略 + 手动指定持久化 + 系统组件禁操作双保险），通知中心扩展**系统级告警**（磁盘/温度），新增 **RISC-V** 平台镜像。
 <img width="2193" height="1134" alt="image" src="https://github.com/user-attachments/assets/eb22d19e-203d-4f9e-98eb-a35de16b2e1c" />
 
 ## 功能
 
 - **账号体系（单用户）**：首次打开 WebUI 强制创建管理员账号（argon2id 哈希存储，绝不落明文，创建后自动登录）；此后访问需登录（7 天滑动会话，HttpOnly Cookie）；顶栏头像菜单可修改密码；同 IP 连续错 5 次锁 5 分钟防爆破（按真实连接地址计数）。**忘记密码**：在宿主机执行 `docker exec -it rustasa rustasa reset-password` 交互式重置，旧密码与全部已登录会话立即作废（详见下文「忘记密码怎么办」）。
-- **软件面板（宿主机直装应用）**：Rail「软件」页列出**宿主机直装的应用级软件**——自动隐藏 bash/apt/驱动库等系统底层组件（黑名单 + 约 80 个 NAS 应用白名单 + 服务单元探测三层过滤，纯文件读零开销），只显示 qBittorrent、Syncthing 这类看得懂的应用；列表为空时给出友好空状态。每行显示运行状态与运行时长，提供**启动 / 停止 / 重启 / 升级 / 备份配置 / 卸载 / 打开 WebUI** 按钮：备份配置只打包 `/etc` 配置与 `.conf`/`.service`（单文件 ≤512KB）存入数据卷，绝不备数据；卸载 = 先备份配置再 `apt-get purge`，**`/var/lib` 数据目录与用户数据永不删除**，结果写入通知中心（含路径详情）。启停通过宿主 systemd（`nsenter`）执行，升级在宿主 chroot 中 `apt-get --only-upgrade` 完成；详情抽屉 9 字段含监听端口精确归属与用途说明。
+- **软件面板（宿主机应用管理）**：Rail「软件」页按**「我安装的都要显示，显示的是软件不是组件」**原则分类宿主 dpkg 包：`src/api/software_policy.rs` 纯函数策略——①包内含 `/usr/bin|/usr/sbin` 可执行文件且非 `-dev/-doc/-common/-bin/-base` 附属包（是软件）；②再经 用户覆盖 > Essential/优先级(required/important/standard) > 内置应用表(80+ NAS 应用) > 系统基础设施表(docker/openssh/ntp 等 48 项) > 服务单元 五层判定（是你装的）。两者都满足 → **应用**（可启停/重启/升级/备份配置/卸载/打开 WebUI）；否则 → **系统组件**（默认隐藏只读，点开「系统组件（N）」折叠区可查看、可「加入我的应用」解锁）。被 `apt-mark hold` 的包不再消失（`… ok installed` 后缀匹配）；应用详情可点「不是我装的」移入系统组件，手动指定的分类持久化到数据卷 `software-policy.json`（损坏自动降级不崩溃）；**系统组件禁止操作**（403），essential/required 核心包（libc6 等）即使被误 pin 也禁止卸载（403 双保险），构造请求 `apt-get purge libc6` 不再可能；系统组件行不做进程/端口探测（省约 530 次文件读）。备份配置只打包 `/etc` 配置与 `.conf`/`.service`（单文件 ≤512KB）存入数据卷，绝不备数据；卸载 = 先备份配置再 `apt-get purge`，**`/var/lib` 数据目录与用户数据永不删除**，结果写入通知中心（含路径详情）。启停通过宿主 systemd（`nsenter`）执行，升级在宿主 chroot 中 `apt-get --only-upgrade` 完成。
 - **通知中心**：顶栏 🔔 铃铛（未读红点）。后台每 30 秒比对一次容器与宿主软件的运行状态——**意外停止**立即弹出报警抽屉（点「知道了」才关闭），**恢复运行**记一条灰色消息；同一 30s 周期顺带检测**磁盘水位（≥92% 告警，<85% 重置）与 CPU 温度（≥85°C 告警，<75°C 重置）**，滞回防刷屏；所有操作结果（容器删除/配置备份/软件卸载）都以通知留痕（含备份文件路径、数据保留位置）。点铃铛看历史，同目标 5 分钟内反复崩溃自动折叠（×N），历史 50 条持久化到数据卷。
 
 - **浏览所有文件**：根 `/` 全盘可读写；MD3 磁贴网格视图，支持上传/新建/重命名/剪切/复制/粘贴/删除；文件夹可整体打包为 **zip 下载**；每项右上角 ⋮ 菜单。
@@ -91,11 +91,11 @@ docker exec -it rustasa rustasa reset-password
 
 ## 构建
 
-GitHub Actions（`.github/workflows/docker-build.yml`）在 `main` 分支 push 时自动构建 `linux/arm64, linux/amd64, linux/riscv64` 三架构镜像并推送到 GHCR；**打 `v*` 标签（如 v0.10.2）时额外产出对应版本镜像**，镜像元数据含版本号（`org.opencontainers.image.version`），且版本号编译期注入程序（关于本机可见）：tag 构建显示标签版本（如 v0.10.2），分支构建（:latest）显示 Cargo 包版本，同样为 v0.10.2：
+GitHub Actions（`.github/workflows/docker-build.yml`）在 `main` 分支 push 时自动构建 `linux/arm64, linux/amd64, linux/riscv64` 三架构镜像并推送到 GHCR；**打 `v*` 标签（如 v0.10.4）时额外产出对应版本镜像**，镜像元数据含版本号（`org.opencontainers.image.version`），且版本号编译期注入程序（关于本机可见）：tag 构建显示标签版本（如 v0.10.4），分支构建（:latest）显示 Cargo 包版本，同样为 v0.10.4：
 
 ```
 ghcr.io/molodye/rustasa:latest   # 始终指向最新
-ghcr.io/molodye/rustasa:v0.10.2   # 版本镜像（打 tag 自动产出，可随时回滚）
+ghcr.io/molodye/rustasa:v0.10.4   # 版本镜像（打 tag 自动产出，可随时回滚）
 ```
 
 > 首次构建完成后需做一次性设置：GitHub 网页 → 右上角头像 → **Packages** → `rustasa` → **Package settings** → **Change visibility → Public**。之后任意机器即可免登录 `docker pull`。
@@ -111,7 +111,7 @@ docker run -d \
   -v /:/host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v rustasa-data:/var/lib/rustasa \
-  ghcr.io/molodye/rustasa:v0.10.2
+  ghcr.io/molodye/rustasa:v0.10.4
 ```
 
 > **端口说明**：`--network host` 下 rustasa 直接监听宿主端口（WebUI 8084 / WebDAV 8081 / SMB 445），无需 `-p` 映射（写了也会被 Docker 忽略并警告）。若 8084 被宿主其他服务占用，修改 docker run 前先停掉占用者，或后续版本提供端口配置。
@@ -124,7 +124,7 @@ docker run -d \
 - 数据卷 `rustasa-data` 持久化共享记录（shares.json）、容器 WebUI 地址（webui.json）与**账号凭据（auth.json）**，重建容器不丢。
 - **`--pid=host` 的作用**：让容器看到宿主进程表——**软件页的启停/重启（`nsenter` 进入宿主 systemd）与顶栏 CPU/内存 Top 进程列表都依赖它**；`--network host` 下端口归属不受影响。从 v0.9.0 升级时重建容器务必带上此参数。软件页的数据来源为宿主 `/var/lib/dpkg/status`（安装清单）+ `/host/proc`（宿主进程表与端口表）。
 - **温度数据只在内存**：环形队列随容器重建清零，属设计行为（不落盘、不磨损 SD/eMMC）。
-- 版本镜像：`ghcr.io/molodye/rustasa:<版本>`（如 `v0.10.2`），`docker inspect` 元数据含版本号；回滚时把 tag 换成旧版本号即可。
+- 版本镜像：`ghcr.io/molodye/rustasa:<版本>`（如 `v0.10.4`），`docker inspect` 元数据含版本号；回滚时把 tag 换成旧版本号即可。
 
 ## 项目结构
 
@@ -177,3 +177,4 @@ CasaOS 使用 Apache-2.0。Rustasa 亦采用 Apache-2.0，本工具为独立的�
 全部代码由 AI 编写：**DeepSeek** 完成初版与迭代实现，**opencode** 负责审查把关、修正与 v0.9 UI 落地；**molodye** 负责需求定义、决策与验证。
 
 感谢 [CasaOS](https://github.com/IceWhaleTech/CasaOS) 的设计思路（见上文"致谢 / 参考"）。
+
