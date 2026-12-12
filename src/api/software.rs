@@ -1,4 +1,4 @@
-//! Software inventory panel (applications only since v0.10.2).
+//! Software inventory panel (applications + read-only system section since v0.10.4).
 //!
 //! Philosophy: a managed-app dashboard. It shows APPLICATIONS installed on the
 //! HOST (the dpkg world) — their state, actions (start/stop/restart/upgrade/
@@ -20,100 +20,18 @@
 //!     sockets from /proc/net/tcp|udp via /proc/<pid>/fd socket inodes.
 use serde::Serialize;
 use axum::Json;
+use crate::api::software_policy::Kind;
 
 const DPKG_STATUS: [&str; 2] = [
     "/host/var/lib/dpkg/status",
     "/var/lib/dpkg/status", // fallback when rustasa runs bare on the host
 ];
 
-// ============ app-vs-system-package classification ============
+// ============ app-vs-system classification ============
 //
-// Goal (v0.10.2): show APPLICATIONS the user installed (qBittorrent, Syncthing,
-// Jellyfin…), hide OS plumbing (bash, apt, coreutils…). Three signals, cheapest
-// first — everything is pure file reads on already-parsed dpkg data:
-//
-// 1. SYSTEM_BLACKLIST — known OS infrastructure, always hidden. Prefix "!" means
-//    "hide even if it has a unit/whitelist hit" (the truly core packages).
-// 2. APP_WHITELIST — common NAS/home-server apps; shown even without a unit.
-// 3. has a systemd/init unit file — any package that ships a service is
-//    user-facing enough to manage, so it passes.
-// Everything else (CLI tools with neither signal) is hidden.
-const SYSTEM_BLACKLIST: &[&str] = &[
-    // core system
-    "!bash", "!dash", "!coreutils", "!dpkg", "!apt", "!apt-utils", "!aptitude",
-    "!systemd", "!systemd-sysv", "!udev", "!dbus", "!util-linux", "!init",
-    "!login", "!passwd", "!e2fsprogs", "!glibc", "!libc6", "!gcc", "!g++",
-    "!make", "!perl", "!python3", "!python3-minimal", "!ruby", "!tar", "!gzip",
-    "!xz-utils", "!bzip2", "!zstd", "!cpio", "!findutils", "!grep", "!sed",
-    "!gawk", "!mawk", "!diffutils", "!patch", "!less", "!procps", "!psmisc",
-    "!net-tools", "!iproute2", "!iputils-ping", "!traceroute", "!curl", "!wget",
-    "!openssh-client", "!ca-certificates", "!openssl", "!gnupg", "!gpgv",
-    "!sudo", "!logrotate", "!rsyslog", "!cron", "!anacron", "!at", "!lsof",
-    "!strace", "!htop", "!vim", "!vim-tiny", "!nano", "!file", "!hostname",
-    "!adduser", "!sysvinit-utils", "!startpar", "!lsb-base",
-    "!init-system-helpers", "!debconf", "!debianutils", "!sysv-rc", "!insserv",
-    "!kmod", "!mount", "!fdisk", "!parted", "!hdparm", "!smartmontools",
-    "!nvme-cli", "!ifupdown", "!isc-dhcp-client", "!netbase", "!rdate",
-    // runtimes / shells users rarely mean when they say "软件"
-    "php*-cli", "php*-common", "php*-fpm", "perl-base", "python3-apt",
-    "python3-dbus", "python3-gi", "nodejs", "openjdk-*", "default-jre",
-    "default-jdk", "openjdk-*-jre", "openjdk-*-headless",
-    // families by suffix
-    "*-dev", "*-dbg", "*-doc", "*-examples", "*-l10n", "*-locale",
-];
-const APP_WHITELIST: &[&str] = &[
-    "qbittorrent-nox", "qbittorrent", "transmission-daemon", "transmission-cli",
-    "syncthing", "jellyfin", "jellyfin-server", "emby-server", "plexmediaserver",
-    "minidlna", "readymediaproxy", "aria2", "nzbget", "sabnzbdplus",
-    "sonarr", "radarr", "prowlarr", "lidarr", "bazarr", "jackett",
-    "navidrome", "airsonic", "gonic", "koel", "komga", "calibre-web", "kavita",
-    "nextcloud", "owncloud", "seafile", "filebrowser", "minio",
-    "gitea", "forgejo", "gitlab", "woodpecker", "drone",
-    "vaultwarden", "bitwarden", "nzbhydra2", "overseerr", "jellyseerr",
-    "tautulli", "uptime-kuma", "homeassistant", "homebridge", "zigbee2mqtt",
-    "node-red", "grafana", "prometheus", "influxdb", "loki", "cockpit",
-    "webmin", "cockpit-*", "zfsutils-linux", "mergerfs", "snapraid",
-    "samba", "samba-common-bin", "nfs-kernel-server", "proftpd-basic",
-    "vsftpd", "pure-ftpd", "nginx", "apache2", "caddy", "lighttpd",
-    "mariadb-server", "postgresql", "redis-server", "memcached",
-    "frp", "rathole", "n2n", "wireguard", "tailscale", "zerotier-one",
-    "openvpn", "xmrig", "fluent-bit", "netdata", "glances", "vnstat",
-];
-
-/// glob-ish match supporting `*` anywhere (prefix / infix / suffix) and an
-/// optional `!` hard-hide marker that is stripped BEFORE matching (it is a
-/// blacklist-lane flag, not part of the package name).
-fn glob_match(pattern: &str, name: &str) -> bool {
-    let pattern = pattern.strip_prefix('!').unwrap_or(pattern);
-    match pattern.split_once('*') {
-        None => pattern == name,
-        Some((pre, suf)) => {
-            name.len() >= pre.len() + suf.len()
-                && name.starts_with(pre)
-                && name.ends_with(suf)
-        }
-    }
-}
-
-fn list_matches(list: &[&str], name: &str) -> bool {
-    list.iter().any(|p| glob_match(p, name))
-}
-
-/// Should this package show in the software panel?
-fn is_user_app(pkg: &str, has_unit: bool) -> bool {
-    // hard-hide: OS core, even if something else matched
-    if list_matches(SYSTEM_BLACKLIST, pkg) {
-        return false;
-    }
-    if list_matches(APP_WHITELIST, pkg) {
-        return true;
-    }
-    // generic families that indicate a user-facing service
-    if pkg.ends_with("-server") || pkg.ends_with("-daemon") {
-        return true;
-    }
-    has_unit
-}
+// Classification logic lives in src/api/software_policy.rs (pure functions +
+// unit tests). This file only supplies the FACTS: dpkg status fields, .list
+// binaries, unit presence — all pure file reads on already-parsed data.
 
 fn proc_root() -> &'static str {
     if std::path::Path::new("/host/proc").is_dir() {
@@ -142,6 +60,17 @@ pub struct SoftwareInfo {
     pub unit: String,
     /// known WebUI port, only set when running AND that port is actually listening (0 = none)
     pub webui_port: u16,
+    /// "app" (user-installed, operable) or "system" (hidden by default, read-only)
+    pub kind: Kind,
+    /// true when the user pinned/ignored this package (override exists)
+    pub pinned: bool,
+}
+
+/// App vs System row counts, for the UI subtitle.
+#[derive(Serialize, Clone, Copy, Default)]
+pub struct Counts {
+    pub app: usize,
+    pub system: usize,
 }
 
 #[derive(Serialize, Clone)]
@@ -149,6 +78,8 @@ pub struct SoftwareList {
     pub items: Vec<SoftwareInfo>,
     /// how processes/ports were observed — shown in the UI footer
     pub source: String,
+    /// app / system row counts (system rows only present with scope=all)
+    pub counts: Counts,
 }
 
 // ============ dpkg status parsing ============
@@ -194,10 +125,14 @@ pub struct DpkgEntry {
     version: String,
     installed_size_kb: u64,
     bin_paths: Vec<String>,
+    /// dpkg "Essential: yes" — OS core, never user-operable
+    essential: bool,
+    /// dpkg "Priority: " field (required/important/standard/optional/extra…)
+    priority: String,
 }
 
 /// Parse /var/lib/dpkg/status, keeping only packages that look like software:
-/// installed ("ii"), ships a binary under /usr/bin or /usr/sbin, and is not a
+/// installed, ships a binary under /usr/bin or /usr/sbin, and is not a
 /// helper package (lib*, -data, -doc, -common, -dev, -bin from a lib family…).
 fn parse_dpkg() -> Vec<DpkgEntry> {
     let path = match dpkg_status_path() {
@@ -214,13 +149,13 @@ fn parse_dpkg() -> Vec<DpkgEntry> {
     let mut desc = String::new();
     let mut version = String::new();
     let mut size_kb: u64 = 0;
-    let mut flush = |pkg: &mut String, status: &mut String, desc: &mut String, version: &mut String, size_kb: &mut u64, out: &mut Vec<DpkgEntry>| {
-        // dpkg status: "Status: install ok installed" — accept only fully installed.
-        // The old blanket `!pkg.starts_with("lib")` ban ate real applications
-        // (libreoffice, lm-sensors, libvirt-daemon…). True library packages have
-        // no /usr/bin binary and are dropped by the bins.is_empty() check below;
-        // the v0.10.2 is_user_app() filter does the final curation.
-        let keep = *status == "install ok installed"
+    let mut essential = false;
+    let mut priority = String::new();
+    let flush = |pkg: &mut String, status: &mut String, desc: &mut String, version: &mut String, size_kb: &mut u64, essential: &mut bool, priority: &mut String, out: &mut Vec<DpkgEntry>| {
+        // "install ok installed" plus "hold ok installed" (apt-mark hold) — any
+        // "… ok installed" means the package IS installed right now. The old
+        // exact match made held packages vanish from the panel.
+        let keep = status.ends_with(" installed")
             && !(pkg.ends_with("-data")
                 || pkg.ends_with("-doc")
                 || pkg.ends_with("-common")
@@ -255,6 +190,8 @@ fn parse_dpkg() -> Vec<DpkgEntry> {
                     version: version.clone(),
                     installed_size_kb: *size_kb,
                     bin_paths: bins,
+                    essential: *essential,
+                    priority: priority.clone(),
                 });
             }
         }
@@ -263,16 +200,18 @@ fn parse_dpkg() -> Vec<DpkgEntry> {
         *desc = String::new();
         *version = String::new();
         *size_kb = 0;
+        *essential = false;
+        *priority = String::new();
     };
     for line in content.lines() {
         if line.is_empty() {
-            flush(&mut pkg, &mut status, &mut desc, &mut version, &mut size_kb, &mut out);
+            flush(&mut pkg, &mut status, &mut desc, &mut version, &mut size_kb, &mut essential, &mut priority, &mut out);
             continue;
         }
         if let Some(v) = line.strip_prefix("Package: ") {
             pkg = v.trim().to_string();
         } else if let Some(v) = line.strip_prefix("Status: ") {
-            // "install ok installed" — keep as-is for the exact match in flush()
+            // "install ok installed" / "hold ok installed" — suffix match in flush()
             status = v.trim().to_string();
         } else if let Some(v) = line.strip_prefix("Version: ") {
             version = v.trim().to_string();
@@ -280,10 +219,55 @@ fn parse_dpkg() -> Vec<DpkgEntry> {
             size_kb = v.trim().parse().unwrap_or(0);
         } else if let Some(v) = line.strip_prefix("Description: ") {
             desc = v.trim().to_string();
+        } else if let Some(v) = line.strip_prefix("Essential: ") {
+            essential = v.trim() == "yes";
+        } else if let Some(v) = line.strip_prefix("Priority: ") {
+            priority = v.trim().to_string();
         }
     }
-    flush(&mut pkg, &mut status, &mut desc, &mut version, &mut size_kb, &mut out);
+    flush(&mut pkg, &mut status, &mut desc, &mut version, &mut size_kb, &mut essential, &mut priority, &mut out);
     out
+}
+
+/// Direct dpkg-status lookup of (essential, priority) for a package that may
+/// NOT be in the candidate set (no /usr/bin binary — e.g. libc6). Used by the
+/// uninstall guard so protected-package checks work for core libs too.
+fn dpkg_facts_direct(pkg_name: &str) -> (bool, String) {
+    for base in ["/host/var/lib/dpkg/status", "/var/lib/dpkg/status"] {
+        let content = match std::fs::read_to_string(base) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let mut cur = String::new();
+        let mut essential = false;
+        let mut priority = String::new();
+        let mut found = false;
+        for line in content.lines() {
+            if line.is_empty() {
+                if found && cur == pkg_name {
+                    return (essential, priority);
+                }
+                cur.clear();
+                essential = false;
+                priority.clear();
+                continue;
+            }
+            if let Some(v) = line.strip_prefix("Package: ") {
+                cur = v.trim().to_string();
+            } else if let Some(v) = line.strip_prefix("Essential: ") {
+                essential = v.trim() == "yes";
+            } else if let Some(v) = line.strip_prefix("Priority: ") {
+                priority = v.trim().to_string();
+            }
+            if cur == pkg_name {
+                found = true;
+            }
+        }
+        if found && cur == pkg_name {
+            return (essential, priority);
+        }
+    }
+    (false, String::new())
 }
 
 fn install_time(pkg: &str) -> String {
@@ -580,8 +564,37 @@ fn parse_dpkg_cached() -> Vec<DpkgEntry> {
     fresh
 }
 
-/// Build the software inventory. Order: running first, then by name.
-pub fn read_software() -> SoftwareList {
+/// Classify one installed package on demand (used by the action gate).
+/// Missing package / missing list → System (fail closed).
+pub(crate) fn classify_pkg(pkg: &str) -> crate::api::software_policy::Kind {
+    use crate::api::software_policy::{classify, PkgFacts};
+    let overrides = crate::api::software_policy::load_overrides();
+    // overrides do not need dpkg facts to decide
+    if let Some(v) = overrides.get(pkg).map(|s| s.as_str()) {
+        return match v {
+            "app" => crate::api::software_policy::Kind::App,
+            _ => crate::api::software_policy::Kind::System,
+        };
+    }
+    let entry = parse_dpkg_cached().into_iter().find(|e| e.pkg == pkg);
+    let (essential, priority, has_unit) = match entry {
+        Some(e) => (e.essential, e.priority, !find_unit(&e.pkg).is_empty()),
+        None => {
+            // not in the candidate set (no /usr/bin file): still consult dpkg
+            // status directly so protected checks see required/essential
+            let (ess, prio) = dpkg_facts_direct(pkg);
+            (ess, prio, !find_unit(pkg).is_empty())
+        }
+    };
+    let facts = PkgFacts { pkg, essential, priority: &priority, has_unit };
+    classify(&facts, &overrides)
+}
+
+/// Build the software inventory. `include_system=false` keeps the payload to
+/// user applications AND skips per-package process/port probing for system
+/// rows (≈530 stat/read calls saved on a typical T4).
+pub fn read_software(include_system: bool) -> SoftwareList {
+    use crate::api::software_policy::{classify, load_overrides, PkgFacts};
     let root = proc_root();
     // /host/proc is the host's own procfs bind-mounted at container creation: it
     // lists HOST-namespace pids and the HOST socket table, which is exactly what
@@ -591,13 +604,25 @@ pub fn read_software() -> SoftwareList {
     let lmap = listen_map();
     let boot_secs = host_uptime_secs();
 
+    let overrides = load_overrides();
     let mut items: Vec<SoftwareInfo> = Vec::new();
+    let mut counts = Counts::default();
     for e in parse_dpkg_cached() {
-        // v0.10.2 app-filter: hide OS plumbing, show applications. Unit lookup
-        // happens first so the filter can use it.
         let unit = find_unit(&e.pkg);
-        if !is_user_app(&e.pkg, !unit.is_empty()) {
-            continue;
+        let facts = PkgFacts {
+            pkg: &e.pkg,
+            essential: e.essential,
+            priority: &e.priority,
+            has_unit: !unit.is_empty(),
+        };
+        let kind = classify(&facts, &overrides);
+        match kind {
+            Kind::System if !include_system => {
+                counts.system += 1;
+                continue; // no install_time/port/uptime probing for hidden rows
+            }
+            Kind::System => counts.system += 1,
+            Kind::App => counts.app += 1,
         }
         // is any of this package's binaries alive right now?
         let live: Vec<&LiveProc> = procs
@@ -624,6 +649,8 @@ pub fn read_software() -> SoftwareList {
         }
         items.push(SoftwareInfo {
             name: e.pkg.clone(),
+            pinned: overrides.contains_key(&e.pkg),
+            kind,
             unit,
             webui_port: webui_port_for(&e.pkg, &ports),
             pkg: e.pkg.clone(),
@@ -643,26 +670,43 @@ pub fn read_software() -> SoftwareList {
     });
     SoftwareList {
         items,
+        counts,
         source: format!("宿主 dpkg 数据库 + {} 进程表", if root == "/host/proc" { "/host/proc" } else { "/proc" }),
     }
 }
 
-/// GET /v1/software — full inventory (auth via middleware).
+/// Back-compat shim: app-only view (what the notification monitor needs).
+pub fn read_software_apps() -> SoftwareList {
+    read_software(false)
+}
+
+#[derive(serde::Deserialize)]
+pub struct ScopeQuery {
+    pub scope: Option<String>,
+}
+
+/// GET /v1/software — app inventory; ?scope=all adds hidden system rows (read-only in the UI).
 pub async fn list_software(
     headers: axum::http::HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<ScopeQuery>,
 ) -> Json<crate::state::Result<SoftwareList>> {
     if crate::api::auth::guard(&headers).is_err() {
         return Json(crate::state::Result::err(401, "未登录"));
     }
-    let list = tokio::task::spawn_blocking(read_software).await.unwrap_or(SoftwareList {
-        items: Vec::new(),
-        source: "读取失败".into(),
-    });
+    let include_system = q.scope.as_deref() == Some("all");
+    let list = tokio::task::spawn_blocking(move || read_software(include_system))
+        .await
+        .unwrap_or(SoftwareList {
+            items: Vec::new(),
+            counts: Counts::default(),
+            source: "读取失败".into(),
+        });
     Json(crate::state::Result::ok(list))
 }
 
 /// GET /v1/software/:pkg/detail — the list already carries every detail field;
-/// this endpoint exists so the UI can lazily refresh one row.
+/// this endpoint exists so the UI can lazily refresh one row. Detail always
+/// sees the full inventory (system rows are read-only client-side).
 pub async fn software_detail(
     headers: axum::http::HeaderMap,
     axum::extract::Path(pkg): axum::extract::Path<String>,
@@ -670,8 +714,9 @@ pub async fn software_detail(
     if crate::api::auth::guard(&headers).is_err() {
         return Json(crate::state::Result::err(401, "未登录"));
     }
-    let list = tokio::task::spawn_blocking(read_software).await.unwrap_or(SoftwareList {
+    let list = tokio::task::spawn_blocking(|| read_software(true)).await.unwrap_or(SoftwareList {
         items: Vec::new(),
+        counts: Counts::default(),
         source: String::new(),
     });
     match list.items.into_iter().find(|i| i.pkg == pkg || i.name == pkg) {
@@ -744,6 +789,7 @@ pub async fn software_action(
     if !matches!(
         action.as_str(),
         "start" | "stop" | "restart" | "upgrade" | "backup-config" | "uninstall"
+        | "pin" | "ignore" | "auto"
     ) {
         return Json(crate::state::Result::err(400, "不支持的操作"));
     }
@@ -752,6 +798,30 @@ pub async fn software_action(
         .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+' || c == '_')
     {
         return Json(crate::state::Result::err(400, "非法包名"));
+    }
+    // --- pin / ignore / auto: user classification overrides, no dpkg action ---
+    if matches!(action.as_str(), "pin" | "ignore" | "auto") {
+        let v = match action.as_str() {
+            "pin" => Some("app"),
+            "ignore" => Some("system"),
+            _ => None, // auto = clear
+        };
+        return Json(match crate::api::software_policy::set_override(&pkg, v) {
+            Ok(()) => match v {
+                Some("app") => crate::state::Result::ok(format!("{} 已加入我的应用", pkg)),
+                Some("system") => crate::state::Result::ok(format!("{} 已标记为系统组件", pkg)),
+                _ => crate::state::Result::ok(format!("{} 已恢复自动分类", pkg)),
+            },
+            Err(e) => crate::state::Result::err(400, &e),
+        });
+    }
+    // --- dpkg actions on a package are only allowed for user applications ---
+    let pkg2 = pkg.clone();
+    let kind = tokio::task::spawn_blocking(move || crate::api::software::classify_pkg(&pkg2))
+        .await
+        .unwrap_or(crate::api::software_policy::Kind::System);
+    if kind != crate::api::software_policy::Kind::App {
+        return Json(crate::state::Result::err(403, "系统组件不在此面板操作"));
     }
     // deliberate action: suppress the crash alarm for this software.
     // Long operations (apt upgrade/purge easily exceed 90s) get a 600s window —
@@ -762,13 +832,27 @@ pub async fn software_action(
     } else {
         crate::api::notify::mark_expected("software", &pkg);
     }
-    let res = tokio::task::spawn_blocking(move || -> Result<String, String> {
+    let res = tokio::task::spawn_blocking(move || -> Result<String, (i32, String)> {
         // find the unit fresh (list view may be stale)
         let unit = find_unit(&pkg);
+        if action == "uninstall" {
+            // protected check FIRST (essential/required) — a libc6 pinned as App
+            // must still be refused, with the "core package" message.
+            let (essential, priority) = dpkg_facts_direct(&pkg);
+            let facts = crate::api::software_policy::PkgFacts {
+                pkg: &pkg,
+                essential,
+                priority: &priority,
+                has_unit: !unit.is_empty(),
+            };
+            if crate::api::software_policy::is_protected(&facts) {
+                return Err((403, "系统核心包禁止在此卸载".into()));
+            }
+        }
         if action == "backup-config" {
-            backup_software_config(&pkg, &unit)
+            backup_software_config(&pkg, &unit).map_err(|e| (500, e))
         } else if action == "uninstall" {
-            uninstall_software(&pkg, &unit)
+            uninstall_software(&pkg, &unit).map_err(|e| (500, e))
         } else if action == "upgrade" {
             let out = std::process::Command::new("chroot")
                 .args([
@@ -785,7 +869,7 @@ pub async fn software_action(
                     &pkg,
                 ])
                 .output()
-                .map_err(|e| format!("apt 执行失败: {}", e))?;
+                .map_err(|e| (500, format!("apt 执行失败: {}", e)))?;
             if out.status.success() {
                 Ok(String::from_utf8_lossy(&out.stdout)
                     .lines()
@@ -793,26 +877,26 @@ pub async fn software_action(
                     .unwrap_or("升级完成")
                     .to_string())
             } else {
-                Err(format!(
+                Err((500, format!(
                     "apt 升级失败: {}",
                     String::from_utf8_lossy(&out.stderr).trim()
-                ))
+                )))
             }
         } else if unit.is_empty() {
-            Err("该软件没有 systemd/init 服务单元，无法远程启停（可能是手动运行）".to_string())
+            Err((400, "该软件没有 systemd/init 服务单元，无法远程启停（可能是手动运行）".into()))
         } else {
-            nsenter_systemd(&action, &unit)
+            nsenter_systemd(&action, &unit).map_err(|e| (500, e))
         }
     })
     .await
-    .unwrap_or_else(|e| Err(e.to_string()));
+    .unwrap_or_else(|e| Err((500, e.to_string())));
     match res {
         Ok(msg) => Json(crate::state::Result::ok(msg)),
-        Err(e) => Json(crate::state::Result::err(500, &e)),
+        Err((code, e)) => Json(crate::state::Result::err(code, &e)),
     }
 }
 
-// ============ backup-config & uninstall (v0.10.2) ============
+// ============ backup-config & uninstall ============
 
 /// Where software backups land (inside the rustasa data volume → survives
 /// container rebuilds, excluded from the zip download root by being nested).

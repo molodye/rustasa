@@ -285,7 +285,7 @@ fn collect_once() {
     }
 
     // --- host software: binaries alive? (single /host/proc pass) ---
-    let sw = crate::api::software::read_software();
+    let sw = crate::api::software::read_software_apps();
     for item in &sw.items {
         states.retain(|(k, _)| k != &format!("software:{}", item.pkg));
         states.push((format!("software:{}", item.pkg), item.running));
@@ -431,8 +431,7 @@ fn publish(e: &Notif) {
 
 /// GET /v1/notifications/stream — SSE; replay unread first, then live events.
 pub async fn notif_stream() -> axum::response::Response {
-    use futures::StreamExt;
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     SUBS.lock().unwrap().push(tx);
     let unread: Vec<Notif> = {
         let g = STORE.lock().unwrap();

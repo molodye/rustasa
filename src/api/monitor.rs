@@ -543,7 +543,7 @@ pub struct AboutInfo {
 }
 
 /// Compile-time rustasa version: CI injects RUSTASA_VERSION — the git tag
-/// (e.g. v0.10.2) on tag builds, 'latest' on branch builds — via Dockerfile
+/// (e.g. v0.10.4) on tag builds, 'latest' on branch builds — via Dockerfile
 /// ENV; anything else falls back to the Cargo package version.
 fn rustasa_version() -> String {
     let v = match option_env!("RUSTASA_VERSION") {
@@ -556,17 +556,6 @@ fn rustasa_version() -> String {
 /// Public wrapper for the CLI (`rustasa version`) and smoke tests.
 pub fn rustasa_version_pub() -> String {
     rustasa_version()
-}
-
-/// Boot time from /proc/stat btime line.
-fn boot_time() -> u64 {
-    let content = std::fs::read_to_string("/proc/stat").unwrap_or_default();
-    for line in content.lines() {
-        if let Some(rest) = line.strip_prefix("btime ") {
-            return rest.trim().parse().unwrap_or(0);
-        }
-    }
-    0
 }
 
 fn uptime_secs() -> u64 {
@@ -582,7 +571,6 @@ fn uptime_secs() -> u64 {
 /// Best-effort host IP: read /proc/net/route (host mounts), pick the first
 /// default-route interface, then query its address via SIOCGIFADDR.
 fn host_ip() -> String {
-    use std::os::fd::AsRawFd;
     let route = {
         let host = "/host/proc/net/route";
         let own = "/proc/net/route";
@@ -831,14 +819,13 @@ fn host_ip6() -> String {
                 i = j;
             } else { i += 1; }
         }
-        let mut out = String::new();
-        if best.1 < 2 {
-            out = groups.join(":");
+        let out = if best.1 < 2 {
+            groups.join(":")
         } else {
             let head: Vec<String> = groups[..best.0].to_vec();
             let tail: Vec<String> = groups[best.0 + best.1..].to_vec();
-            out = format!("{}::{}", head.join(":"), tail.join(":"));
-        }
+            format!("{}::{}", head.join(":"), tail.join(":"))
+        };
         return out;
     }
     String::new()

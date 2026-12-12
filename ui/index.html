@@ -542,11 +542,12 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
       <div id="shares-list"><div class="muted">加载中...</div></div>
       <p class="muted" style="margin-top:18px;font-size:var(--fs-label-lg)">还没有共享？去「文件」页进入某个文件夹，点顶栏"共享当前目录"，或在文件磁贴的 ⋮ 菜单里选择"共享"。</p>
     </div>
-    <!-- 软件（只读一览：宿主机直装软件） -->
+    <!-- 软件（应用区 + 只读系统组件区） -->
     <div class="view" id="view-software">
-      <div class="sec-head"><h2>软件</h2><span class="muted">宿主机直装应用 · 底层系统包已隐藏 · 容器在 Docker 页查看</span><button class="btn text" onclick="loadSoftware()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
+      <div class="sec-head"><h2>软件</h2><span class="muted">宿主机 dpkg 安装的应用 · 系统组件默认隐藏 · 容器在 Docker 页查看</span><button class="btn text" onclick="loadSoftware()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
       <div id="sw-note" class="muted" style="font-size:var(--fs-label-lg)"></div>
-      <div id="sw-list"></div>
+      <div id="sw-apps"></div>
+      <div id="sw-sys-box"></div>
     </div>
     <!-- 关于本机 -->
     <div class="view" id="view-about">
@@ -684,7 +685,7 @@ $all('.rail-item').forEach(function(el){
 
 function api(url,opt){
   return fetch(url,opt).then(function(r){return r.json()}).then(function(j){
-    if(j.success!==200)throw new Error(j.message||'请求失败');
+    if(j.success!==200)throw new Error((j.success!==undefined&&j.success!==200?j.success+' ':'')+(j.message||'请求失败'));
     return j.data;
   });
 }
@@ -1676,6 +1677,7 @@ function portHint(p){
   return '应用端口';
 }
 var swActionBusy={};
+var SW_ACT_NAMES={start:'启动',stop:'停止',restart:'重启',upgrade:'升级','backup-config':'备份配置',uninstall:'卸载',pin:'加入我的应用',ignore:'标记系统组件',auto:'恢复自动分类'};
 function swAct(pkg,action){
   if(swActionBusy[pkg])return;
   if(action==='upgrade'){
@@ -1694,15 +1696,28 @@ function swAct(pkg,action){
     openConfirm('卸载软件','确定卸载 '+pkg+' ？\n\n将在宿主机执行 apt-get purge：删除程序本体与服务单元；\n数据目录（/var/lib/'+pkg+'）与非包内用户数据不会删除，配置文件会先自动备份到 rustasa 数据卷。',function(){doSwAct(pkg,action)});
     return;
   }
+  if(action==='pin'){
+    openConfirm('加入我的应用','确定把 '+pkg+' 加入「我的应用」？\n\n它将出现在软件面板并可执行启停/升级/卸载等操作。',function(){doSwAct(pkg,action)});
+    return;
+  }
+  if(action==='ignore'){
+    openConfirm('不是我装的','确定把 '+pkg+' 移出「我的应用」？\n\n它将归入系统组件（只读），随时可在系统组件区再「加入我的应用」。',function(){doSwAct(pkg,action)});
+    return;
+  }
   doSwAct(pkg,action);
 }
 function doSwAct(pkg,action){
   swActionBusy[pkg]=true;
-  var nameMap={start:'启动',stop:'停止',restart:'重启',upgrade:'升级','backup-config':'备份配置',uninstall:'卸载'};
+  var nameMap=SW_ACT_NAMES;
   toast(nameMap[action]+' '+pkg+' …');
   api('/v1/software/'+encodeURIComponent(pkg)+'/'+action,{method:'POST'})
     .then(function(msg){
-      if(action==='backup-config'){
+      if(action==='pin'||action==='ignore'||action==='auto'){
+        toast(pkg+'：'+(msg||'完成'),'ok');
+        window.swAll=null;  // invalidate the cached scope=all payload
+        closeSheet();
+        loadSoftware();
+      }else if(action==='backup-config'){
         toast('备份完成：'+(msg||'ok')+'（详见通知中心）','ok');
         refreshNotif();
       }else if(action==='uninstall'){
@@ -1711,9 +1726,12 @@ function doSwAct(pkg,action){
       }else{
         toast(pkg+' '+nameMap[action]+'完成'+(msg?'：'+msg:''),'ok');
       }
-      loadSoftware();
+      if(action!=='pin'&&action!=='ignore'&&action!=='auto')loadSoftware();
     })
-    .catch(function(e){toast(pkg+' '+nameMap[action]+'失败：'+e.message,'err')})
+    .catch(function(e){
+      toast(pkg+' '+nameMap[action]+'失败：'+e.message,'err');
+      if(String(e.message).indexOf('系统')>=0)loadSoftware();
+    })
     .then(function(){delete swActionBusy[pkg]});
 }
 function swOpenUi(s){
@@ -1721,39 +1739,90 @@ function swOpenUi(s){
   var url='http://'+location.hostname+':'+s.webui_port;
   window.open(url,'_blank');
 }
+function swRow(s, readOnly){
+  var row=document.createElement('div');
+  row.className='sw-row';
+  var btns='<span class="sw-btns" onclick="event.stopPropagation()">';
+  if(readOnly){
+    btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'pin\')">加入我的应用</button>';
+  }else{
+    if(s.running)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'stop\')">停止</button>';
+    else if(s.unit)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
+    if(s.unit&&s.running)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
+    btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
+    btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'backup-config\')">备份配置</button>';
+    btns+='<button class="btn text" style="color:var(--error)" onclick="swAct(\''+esc(s.pkg)+'\',\'uninstall\')">卸载</button>';
+    if(s.webui_port)btns+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开</button>';
+  }
+  btns+='<button class="btn text" onclick="showSoftwareDetail(swCache[\''+esc(s.pkg)+'\'])">详情</button>';
+  btns+='</span>';
+  row.innerHTML='<span class="sw-ico '+(s.running?'on':'off')+'"><svg class="ico"><use href="#'+swIconFor(s.pkg)+'"/></svg></span>'+
+    '<span class="sw-main"><span class="sw-name">'+esc(s.name)+(s.ports&&s.ports.length?' <span class="chip webui">'+s.ports.length+' 端口</span>':'')+(s.pinned?' <span class="chip">置顶分类</span>':'')+'</span>'+
+    '<span class="sw-desc">'+esc(s.desc||'')+'</span></span>'+
+    btns+
+    '<span class="sw-state '+(s.running?'ok':'mut')+'"><span class="dot"></span>'+(s.running?('运行中 · '+esc(s.uptime||'')):'未运行')+'</span>';
+  row.onclick=function(){showSoftwareDetail(s)};
+  return row;
+}
+function swToggleSys(){
+  window.swSysOpen=!window.swSysOpen;
+  renderSwSys();
+}
+function renderSwSys(){
+  var box=$('#sw-sys-box');
+  if(!window.swSysOpen){box.innerHTML='';box.appendChild(swSysHead());return}
+  if(window.swAll){
+    var sys=window.swAll.items.filter(function(s){return s.kind==='system'});
+    box.innerHTML='';
+    box.appendChild(swSysHead());
+    var wrap=document.createElement('div');
+    sys.forEach(function(s){wrap.appendChild(swRow(s,true))});
+    if(!sys.length)wrap.innerHTML='<div class="muted" style="padding:10px 4px">没有系统组件记录</div>';
+    box.appendChild(wrap);
+    return;
+  }
+  box.innerHTML='';box.appendChild(swSysHead());
+  var loading=document.createElement('div');
+  loading.className='muted';loading.style.padding='8px 4px';loading.textContent='正在读取系统组件…';
+  box.appendChild(loading);
+  api('/v1/software?scope=all').then(function(d){
+    window.swAll=d;
+    renderSwSys();
+  }).catch(function(e){
+    loading.textContent='读取失败：'+esc(e.message);
+  });
+}
+function swSysHead(){
+  var n=window.swAll?window.swAll.items.filter(function(s){return s.kind==='system'}).length:(window.swCounts?window.swCounts.system:0);
+  var head=document.createElement('div');
+  head.className='sec-head';
+  head.style.marginTop='18px';
+  head.innerHTML='<h3 style="font-size:var(--fs-title);margin:0">系统组件（'+n+'）</h3>'+
+    '<button class="btn text" onclick="swToggleSys()">'+(window.swSysOpen?'收起':'显示')+'</button>';
+  return head;
+}
 function loadSoftware(){
-  var list=$('#sw-list');list.innerHTML='<div class="muted" style="padding:8px 4px">正在读取宿主软件清单…</div>';
+  var list=$('#sw-apps');list.innerHTML='<div class="muted" style="padding:8px 4px">正在读取宿主软件清单…</div>';
   $('#sw-note').textContent='';
+  $('#sw-sys-box').innerHTML='';
+  window.swAll=null;window.swSysOpen=false;
   api('/v1/software').then(function(d){
-    $('#sw-note').textContent=d.items.length?('共 '+d.items.length+' 个软件 · 数据来源：'+(d.source||'宿主 dpkg 数据库')):'';
-    if(!d.items.length){
-      list.innerHTML='<div class="muted" style="padding:14px 4px;text-align:center">当前系统未安装第三方应用<br><span style="font-size:var(--fs-label-md)">已自动隐藏系统底层组件（bash/apt/驱动库等）；安装 qBittorrent、Syncthing 等应用后会出现在这里</span></div>';
-      return;
-    }
-    list.innerHTML='';
-    d.items.forEach(function(s){
-      var row=document.createElement('div');
-      row.className='sw-row';
-      var btns='<span class="sw-btns" onclick="event.stopPropagation()">';
-      if(s.running)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'stop\')">停止</button>';
-      else if(s.unit)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
-      if(s.unit&&s.running)btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
-      btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
-      btns+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'backup-config\')">备份配置</button>';
-      btns+='<button class="btn text" style="color:var(--error)" onclick="swAct(\''+esc(s.pkg)+'\',\'uninstall\')">卸载</button>';
-      if(s.webui_port)btns+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开</button>';
-      btns+='<button class="btn text" onclick="showSoftwareDetail(swCache[\''+esc(s.pkg)+'\'])">详情</button>';
-      btns+='</span>';
-      row.innerHTML='<span class="sw-ico '+(s.running?'on':'off')+'"><svg class="ico"><use href="#'+swIconFor(s.pkg)+'"/></svg></span>'+
-        '<span class="sw-main"><span class="sw-name">'+esc(s.name)+(s.ports.length?' <span class="chip webui">'+s.ports.length+' 端口</span>':'')+'</span>'+
-        '<span class="sw-desc">'+esc(s.desc||'')+'</span></span>'+
-        btns+
-        '<span class="sw-state '+(s.running?'ok':'mut')+'"><span class="dot"></span>'+(s.running?('运行中 · '+esc(s.uptime||'')):'未运行')+'</span>';
-      row.onclick=function(){showSoftwareDetail(s)};
-      list.appendChild(row);
-    });
+    window.swCounts=d.counts||{};
     window.swCache={};
     d.items.forEach(function(s){window.swCache[s.pkg]=s});
+    var apps=d.items.filter(function(s){return s.kind==='app'});
+    var sysHidden=(d.counts&&d.counts.system)||0;
+    $('#sw-note').textContent=apps.length
+      ?('已确认 '+apps.length+' 个应用 · 系统组件 '+sysHidden+' 个已隐藏 · 数据来源：'+(d.source||'宿主 dpkg 数据库'))
+      :(sysHidden?('系统组件 '+sysHidden+' 个已隐藏 · 数据来源：'+(d.source||'宿主 dpkg 数据库')):'');
+    list.innerHTML='';
+    if(!apps.length){
+      list.innerHTML='<div class="muted" style="padding:14px 4px;text-align:center">还没有检测到应用<br><span style="font-size:var(--fs-label-md)">装好应用后会自动出现在这里；如果没出现，展开下方「系统组件」手动加入</span></div>';
+      $('#sw-sys-box').appendChild(swSysHead());
+      return;
+    }
+    apps.forEach(function(s){list.appendChild(swRow(s,false))});
+    $('#sw-sys-box').appendChild(swSysHead());
   }).catch(function(e){
     list.innerHTML='<div class="muted" style="padding:8px 4px">加载失败：'+esc(e.message)+'</div>';
     if(String(e.message).indexOf('未登录')>=0)handle401();
@@ -1765,7 +1834,8 @@ function showSoftwareDetail(s){
   rows+=sdRow('描述',s.desc?esc(s.desc):'<span class="muted">-</span>');
   rows+=sdRow('版本',s.version?esc(s.version):'<span class="muted">-</span>');
   rows+=sdRow('安装大小',s.size?esc(s.size):'<span class="muted">-</span>');
-  rows+=sdRow('安装时间',s.installed_at?esc(s.installed_at):'<span class="muted">-</span>');
+  rows+=sdRow('最近更新',s.installed_at?esc(s.installed_at):'<span class="muted">-</span>');
+  rows+=sdRow('分类',(s.kind==='system'?'系统组件':'应用')+(s.pinned?' <span class="muted">（手动指定）</span>':''));
   rows+=sdRow('服务单元',s.unit?esc(s.unit):'<span class="muted">无（非系统服务）</span>');
   var ports=s.ports&&s.ports.length
     ?s.ports.map(function(p){return '<span class="sw-port" title="'+esc(portHint(p))+'"><svg class="ico"><use href="#i-net"/></svg>'+esc(p)+'<i class="sw-ph">'+esc(portHint(p))+'</i></span>'}).join('')
@@ -1774,16 +1844,23 @@ function showSoftwareDetail(s){
   rows+=sdRow('状态',s.running?'<span style="color:var(--success)">● 正在运行</span>':'<span class="muted">○ 未运行</span>');
   rows+=sdRow('运行时长',s.running?esc(s.uptime||'-'):'<span class="muted">-</span>');
   var ops='';
-  if(s.running)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'stop\')">停止</button>';
-  else if(s.unit)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
-  if(s.unit&&s.running)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
-  ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
-  ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'backup-config\')">备份配置</button>';
-  ops+='<button class="btn text" style="color:var(--error)" onclick="swAct(\''+esc(s.pkg)+'\',\'uninstall\')">卸载</button>';
-  if(s.webui_port)ops+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开 WebUI</button>';
+  var sys=s.kind==='system';
+  if(sys){
+    ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'pin\')">加入我的应用</button>';
+  }else{
+    if(s.running)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'stop\')">停止</button>';
+    else if(s.unit)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'start\')">启动</button>';
+    if(s.unit&&s.running)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'restart\')">重启</button>';
+    ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'upgrade\')">升级</button>';
+    ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'backup-config\')">备份配置</button>';
+    ops+='<button class="btn text" style="color:var(--error)" onclick="swAct(\''+esc(s.pkg)+'\',\'uninstall\')">卸载</button>';
+    if(s.webui_port)ops+='<button class="btn text" onclick="swOpenUi(swCache[\''+esc(s.pkg)+'\'])">打开 WebUI</button>';
+    ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'ignore\')">不是我装的</button>';
+  }
+  if(s.pinned)ops+='<button class="btn text" onclick="swAct(\''+esc(s.pkg)+'\',\'auto\')">恢复自动</button>';
   openSheet('软件 · '+esc(s.name),'<table class="sw-detail-tbl">'+rows+'</table>'+
     (ops?'<div style="margin-top:14px;display:flex;gap:4px;flex-wrap:wrap">'+ops+'</div>':'')+
-    '<p class="muted" style="font-size:var(--fs-label-lg);margin-top:12px">'+(s.unit?'启停通过宿主 systemd 执行；升级在宿主 chroot 中 apt 完成；备份配置仅打包配置文件（≤512KB/个）；卸载保留数据目录与用户数据。':'该软件无服务单元（可能手动运行），支持升级/备份配置/卸载。')+'</p>');
+    '<p class="muted" style="font-size:var(--fs-label-lg);margin-top:12px">'+(sys?'系统组件默认只读；如确属你安装的应用，点「加入我的应用」解锁操作按钮。':(s.unit?'启停通过宿主 systemd 执行；升级在宿主 chroot 中 apt 完成；备份配置仅打包配置文件（≤512KB/个）；卸载保留数据目录与用户数据。':'该软件无服务单元（可能手动运行），支持升级/备份配置/卸载。'))+'</p>');
 }
 function sdRow(k,v){
   return '<tr><td class="k">'+k+'</td><td>'+v+'</td></tr>';

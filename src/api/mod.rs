@@ -7,4 +7,5 @@ pub mod router;
 pub mod webui;
 pub mod auth;
 pub mod software;
+pub mod software_policy;
 pub mod notify;

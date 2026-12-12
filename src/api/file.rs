@@ -4,7 +4,6 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use std::io::Write;
 use std::path::PathBuf;
 use tokio::io::AsyncReadExt;
 use walkdir::WalkDir;
@@ -272,7 +271,6 @@ pub async fn download(Query(q): Query<ListReq>) -> axum::response::Response {
 /// Exceeding it aborts with an error message. Returns the temp file path;
 /// the caller streams it to the client and deletes it afterwards.
 fn zip_dir(dir: &PathBuf, cap: u64) -> Result<PathBuf, String> {
-    use std::io::Write;
     let tmp = std::env::temp_dir().join(format!(
         "rustasa-zip-{}-{}.zip",
         std::process::id(),
