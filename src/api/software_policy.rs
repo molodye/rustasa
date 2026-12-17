@@ -1,4 +1,4 @@
-//! Software panel classification policy (v0.10.4).
+//! Software panel classification policy (v0.10.4; editable-zone policy file lives in file_policy).
 //!
 //! The single question this module answers: is a dpkg package an APPLICATION
 //! the user installed (`Kind::App` — show it, make it operable) or SYSTEM
@@ -54,7 +54,7 @@ pub const BUILTIN_APPS: &[&str] = &[
     "tautulli", "uptime-kuma", "homeassistant", "homebridge", "zigbee2mqtt",
     "node-red", "grafana", "prometheus", "influxdb", "loki", "cockpit",
     "webmin", "cockpit-*", "zfsutils-linux", "mergerfs", "snapraid",
-    "samba", "samba-common-bin", "nfs-kernel-server", "proftpd-basic",
+    "samba", "nfs-kernel-server", "proftpd-basic",
     "vsftpd", "pure-ftpd", "nginx", "apache2", "caddy", "lighttpd",
     "mariadb-server", "postgresql", "redis-server", "memcached",
     "frp", "rathole", "n2n", "wireguard", "tailscale", "zerotier-one",

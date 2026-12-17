@@ -562,6 +562,18 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
         <div class="about-desc">轻量 NAS 管理面板 · 单二进制 Rust</div>
         <div id="about-loading" class="muted" style="font-size:var(--fs-label-lg);margin-top:14px">加载中...</div>
         <div id="about-table" class="about-grid hidden"></div>
+        <div id="about-policy" class="hidden" style="margin-top:22px;text-align:left;background:var(--sc-low);border-radius:var(--sh-lg);padding:14px 16px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+            <strong style="font-size:var(--fs-body-lg)">🔓 可编辑区（系统区白名单）</strong>
+            <span class="muted" style="font-size:var(--fs-label-lg)">系统区默认只读；加入此清单的路径可写可删</span>
+          </div>
+          <div id="policy-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="policy-path" placeholder="/etc/samba" style="flex:1;background:var(--sc-high);border:1px solid var(--outline-variant);border-radius:var(--sh-md);padding:8px 12px;color:var(--on-surface);font-size:var(--fs-body-md)">
+            <button class="btn tonal" onclick="policyAdd()">加入</button>
+          </div>
+          <p class="muted" style="font-size:var(--fs-label-lg);margin-top:8px">⚠️ 密码/密钥类文件（shadow、.ssh、*.key）永远受保护，不受此清单影响</p>
+        </div>
       </div>
     </div>
   </div></div>
@@ -727,6 +739,12 @@ function renderCrumb(){
     bc.appendChild(s);
   };
   mk('/','/');
+  // zone badge after the crumb: current directory's permission state (the ONE
+  // place the protected state is announced — rows inside stay chip-free)
+  api('/v1/file/zone?path='+encodeURIComponent(state.path)).then(function(z){
+    if(z==='protected')bc.insertAdjacentHTML('beforeend','<span class="chip mut" title="系统区：可查看下载，不可修改（可在「关于本机 → 可编辑区」中开放）">🔒 只读</span>');
+    else if(z&&z!=='data')bc.insertAdjacentHTML('beforeend',zoneChip(z));
+  }).catch(function(){});
   var acc='';
   parts.forEach(function(p){
     acc+='/'+p;
@@ -763,21 +781,47 @@ function loadSharesView(){
     sharesMap={};
     (list||[]).forEach(function(s){ if(s.path)sharesMap[s.path]=s; });
     host.innerHTML='';
+    // SMB credential banner: v0.11 killed guest access — without a set
+    // password clients can't connect at all. One glanceable card + fixer.
+    api('/v1/samba/shares/status').then(function(st){
+      if(st&&st.smb_account_ready===false){
+        var b=document.createElement('div');
+        b.className='chip';b.style.cssText='display:flex;flex-direction:column;align-items:stretch;gap:8px;background:var(--tertiary-container);color:var(--on-tertiary-container);padding:12px 14px;border-radius:var(--sh-lg);margin-bottom:12px';
+        b.innerHTML='<strong>SMB 账号未设置密码</strong><span style="font-size:var(--fs-label-lg)">v0.11 起共享需账号登录。设置密码后 Windows/macOS 用 nas + 此密码 连接。</span>';
+        var line=document.createElement('div');line.style.cssText='display:flex;gap:8px';
+        var inp=document.createElement('input');inp.type='password';inp.placeholder='SMB 密码（≥8 位）';
+        inp.style.cssText='flex:1;background:var(--sc-high);border:1px solid var(--outline-variant);border-radius:var(--sh-md);padding:8px 12px;color:var(--on-surface)';
+        var btn=document.createElement('button');btn.className='btn filled';btn.textContent='设置';
+        btn.onclick=function(){
+          api('/v1/samba/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:inp.value})})
+            .then(function(){toast('SMB 密码已设置','ok');loadSharesView()})
+            .catch(function(e){toast(e.message,'err')});
+        };
+        line.appendChild(inp);line.appendChild(btn);b.appendChild(line);host.appendChild(b);
+      }
+    }).catch(function(){});
     if(!list||!list.length){
-      host.innerHTML='<div class="muted">暂无共享目录。在「文件」页进入某个文件夹后点顶栏"共享当前目录"即可创建。</div>';
+      host.innerHTML+='<div class="muted">暂无共享目录。在「文件」页进入某个文件夹后点顶栏"共享当前目录"即可创建。</div>';
       return;
     }
     list.forEach(function(s){
       var d=document.createElement('div');d.className='share-card';
       d.innerHTML='<span class="sc-ico">'+icoSvg('i-folder-shared')+'</span>'+
-        '<div style="min-width:0"><div class="sc-name">'+esc(s.name||'-')+'</div><div class="sc-path" title="'+esc(s.path||'')+'">'+esc(s.path||'')+'</div></div>'+
-        '<div class="sc-acts"><button class="btn text" data-act="open">'+icoSvg('i-open')+'打开</button><button class="btn text" data-act="unshare" style="color:var(--error)">'+icoSvg('i-trash')+'取消共享</button></div>';
+        '<div style="min-width:0"><div class="sc-name">'+esc(s.name||'-')+(s.read_only?' <span class="chip mut" style="font-size:10px">只读</span>':'')+'</div><div class="sc-path" title="'+esc(s.path||'')+'">'+esc(s.path||'')+'</div></div>'+
+        '<div class="sc-acts"><button class="btn text" data-act="open">'+icoSvg('i-open')+'打开</button>'+
+        '<button class="btn text" data-act="ro">'+icoSvg(s.read_only?'i-edit':'i-lock')+(s.read_only?'可写':'只读')+'</button>'+
+        '<button class="btn text" data-act="unshare" style="color:var(--error)">'+icoSvg('i-trash')+'取消共享</button></div>';
       d.querySelector('[data-act=open]').onclick=function(){
         state.path=s.path||'/';state.sel.clear();
         $all('.rail-item').forEach(function(n){n.classList.toggle('active',n.dataset.view==='files')});
         $all('.view').forEach(function(v){v.classList.remove('active')});
         $('#view-files').classList.add('active');activeView='files';
         renderFiles();renderToolbar();renderCrumb();
+      };
+      d.querySelector('[data-act=ro]').onclick=function(){
+        api('/v1/samba/shares/'+encodeURIComponent(s.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({read_only:!s.read_only})})
+          .then(function(){toast(s.read_only?'已恢复可写':'已设为只读','ok');loadSharesView()})
+          .catch(function(e){toast(e.message,'err')});
       };
       d.querySelector('[data-act=unshare]').onclick=function(){
         openConfirm('取消共享','确定取消共享「'+(s.name||s.path)+'」？客户端将无法继续访问该目录。',function(){unshare(s.path)});
@@ -806,8 +850,9 @@ function ftypeOf(name){
   if(['js','ts','py','sh','rs','go','c','cpp','h','java','html','css','json','yml','yaml','toml','conf','ini','lua','sql'].indexOf(ext)>=0)return['code','代码'];
   return['file','文件'];
 }
-function tile(name,isdir,path,noMenu,shared){
+function tile(name,isdir,path,noMenu,shared,zone){
   var t=document.createElement('div');
+  zone=zone||'data';
   var cls='tile'+(isdir?' dir':'')+(shared?' shared':'');
   var icon,typeTip;
   if(isdir){icon=icoSvg('i-folder');typeTip='文件夹';}
@@ -822,24 +867,27 @@ function tile(name,isdir,path,noMenu,shared){
   t.innerHTML='<span class="t-ico">'+icon+'</span>'+
     '<div class="t-name">'+esc(name)+'</div>'+
     (shared?'<span class="t-badge">共享</span>':'')+
+    (zoneChip(zone))+
     (noMenu?'':'<span class="t-dots" title="操作">'+icoSvg('i-more')+'</span>');
   t.onclick=function(){
     if(isdir){state.path=path;state.sel.clear();renderFiles();renderToolbar();}
     else{
+      if(zone==='forbidden'){toast('受保护文件：内容不可查看','err');return;}
       if(state.sel.has(path))state.sel.delete(path);else state.sel.add(path);
       t.classList.toggle('selected',state.sel.has(path));
       renderToolbar();
     }
   };
   var dots=t.querySelector('.t-dots');
-  if(dots)dots.onclick=function(e){e.stopPropagation();openRowMenu(e,path,isdir,name)};
+  var z=zone; if(dots)dots.onclick=function(e){e.stopPropagation();openRowMenu(e,path,isdir,name,z)};
   return t;
 }
 /* 文件视图状态：grid（平铺）| list（列表） */
 var fileView=localStorage.getItem('rustasa-fileview')||'grid';
 /* 列表视图行：图标与磁贴同源（ftypeOf + 内联 SVG），对齐方式与文件夹一致 */
-function listRow(name,isdir,path,noMenu,shared){
+function listRow(name,isdir,path,noMenu,shared,zone){
   var t=document.createElement('div');
+  zone=zone||'data';
   var cls='list-row'+(isdir?' dir':'')+(shared?' shared':'');
   var icon,typeTip;
   if(isdir){icon=icoSvg('i-folder');typeTip='文件夹';}
@@ -854,17 +902,19 @@ function listRow(name,isdir,path,noMenu,shared){
   t.innerHTML='<span class="l-ico">'+icon+'</span>'+
     '<span class="l-name">'+esc(name)+'</span>'+
     (shared?'<span class="t-badge">共享</span>':'')+
+    (zoneChip(zone))+
     (noMenu?'':'<span class="l-dots" title="操作">'+icoSvg('i-more')+'</span>');
   t.onclick=function(){
     if(isdir){state.path=path;state.sel.clear();renderFiles();renderToolbar();}
     else{
+      if(zone==='forbidden'){toast('受保护文件：内容不可查看','err');return;}
       if(state.sel.has(path))state.sel.delete(path);else state.sel.add(path);
       t.classList.toggle('selected',state.sel.has(path));
       renderToolbar();
     }
   };
   var dots=t.querySelector('.l-dots');
-  if(dots)dots.onclick=function(e){e.stopPropagation();openRowMenu(e,path,isdir,name)};
+  var z=zone; if(dots)dots.onclick=function(e){e.stopPropagation();openRowMenu(e,path,isdir,name,z)};
   return t;
 }
 function applyFileView(){
@@ -873,6 +923,19 @@ function applyFileView(){
   if(fileView==='list'){grid.classList.add('hidden');list.classList.remove('hidden')}
   else{grid.classList.remove('hidden');list.classList.add('hidden')}
 }
+/* ===== 文件权限区（v0.11）：data 自由 / protected 只读 / editable 可写 / forbidden 禁触 ===== */
+/* 设计原则：只给"例外"打标，不给常态打标。protected 是当前目录的常态（面包屑已
+   声明 🔒），行内只标 editable（蓝）和 forbidden（红）——例外才显眼。 */
+function zoneOf(it){
+  return (it&&it.zone)||'data';
+}
+function zoneChip(zone){
+  if(zone==='editable')return '<span class="chip webui" title="可编辑区：此系统路径已开放写入">✏️ 可编辑</span>';
+  if(zone==='forbidden')return '<span class="chip" style="color:var(--on-error-container);background:var(--error-container)" title="受保护文件：内容不可查看">🚫</span>';
+  return '';
+}
+function zoneWritable(it){ return zoneOf(it)==='data'||zoneOf(it)==='editable'; }
+
 function renderFiles(){
   var g=$('#file-grid'),l=$('#file-list');
   g.innerHTML='<div class="muted" style="grid-column:1/-1">加载中...</div>';
@@ -882,11 +945,12 @@ function renderFiles(){
   api('/v1/file?path='+encodeURIComponent(state.path)+'&index=1&size=1000').then(function(d){
     $('#file-count').textContent=d.total+' 项';
     g.innerHTML='';l.innerHTML='';
-    if(state.path!=='/'){g.appendChild(tile('..',true,parentPath(state.path),true,false));l.appendChild(listRow('..',true,parentPath(state.path),true,false));}
+    if(state.path!=='/'){g.appendChild(tile('..',true,parentPath(state.path),true,false,null));l.appendChild(listRow('..',true,parentPath(state.path),true,false,null));}
     d.content.forEach(function(it){
       var shared=it.extensions&&it.extensions.share&&it.extensions.share.shared;
-      g.appendChild(tile(it.name,it.isdir,it.path,false,shared));
-      l.appendChild(listRow(it.name,it.isdir,it.path,false,shared));
+      var zone=zoneOf(it);
+      g.appendChild(tile(it.name,it.isdir,it.path,false,shared,zone));
+      l.appendChild(listRow(it.name,it.isdir,it.path,false,shared,zone));
     });
     if(!d.content.length&&state.path==='/'){
       g.innerHTML='<div class="muted">（空）</div>';
@@ -910,6 +974,48 @@ function renderToolbar(){
   var tb=$('#toolbar');tb.innerHTML='';
   if(activeView!=='files')return;
   var p=state.path;
+  // current directory zone: in protected dirs the write buttons dim out
+  // (disabled, not hidden — visible-but-locked reads better than gone)
+  api('/v1/file/zone?path='+encodeURIComponent(p)).then(function(z){
+    var writable=(z==='data'||z==='editable');
+    var dim=function(b){b.disabled=!writable;b.style.opacity=writable?'':'0.4';b.style.cursor=writable?'':'not-allowed'};
+    var up=document.createElement('button');up.className='btn tonal';up.innerHTML=icoSvg('i-upload')+'上传';
+    var inp=document.createElement('input');inp.type='file';inp.className='hidden';
+    dim(up);
+    up.onclick=function(){if(!writable){toast('系统区只读：写入被保护（可在「关于本机 → 可编辑区」中开放）','err');return}inp.click()};
+    inp.onchange=function(){if(inp.files.length)uploadFile(inp.files[0])};
+    tb.appendChild(up);tb.appendChild(inp);
+    var mk=document.createElement('button');mk.className='btn tonal';mk.innerHTML=icoSvg('i-newfolder')+'新建';
+    dim(mk);
+    mk.onclick=function(){if(!writable){toast('系统区只读：写入被保护（可在「关于本机 → 可编辑区」中开放）','err');return}newFolder(p)};
+    tb.appendChild(mk);
+    if(p!=='/'&&writable){
+      var sharedNow=!!sharesMap[p];
+      var sh=document.createElement('button');sh.className='btn '+(sharedNow?'outlined':'filled');
+      sh.innerHTML=icoSvg(sharedNow?'i-folder':'i-folder-shared')+(sharedNow?'取消共享':'共享当前目录');
+      sh.onclick=function(){sharedNow?unshare(p):createShare(p)};
+      tb.appendChild(sh);
+    }
+    if(clip&&writable){
+      var paste=document.createElement('button');paste.className='btn filled';
+      paste.innerHTML=icoSvg('i-check')+'粘贴到此处'+(clip.mode==='cut'?'（剪切）':'（复制）');
+      paste.onclick=function(){doPaste()};
+      tb.appendChild(paste);
+      var cc=document.createElement('button');cc.className='btn text';cc.textContent='取消粘贴';
+      cc.onclick=function(){clip=null;renderToolbar()};
+      tb.appendChild(cc);
+    }
+    if(state.sel.size&&writable){
+      var del=document.createElement('button');del.className='btn err-filled';del.innerHTML=icoSvg('i-trash')+'删除('+state.sel.size+')';
+      del.onclick=function(){deleteSel()};
+      tb.appendChild(del);
+    }
+  }).catch(function(){
+    // zone probe failed: render buttons but let the server gate (403) decide
+    renderToolbarUnzoned(tb,p);
+  });
+}
+function renderToolbarUnzoned(tb,p){
   var up=document.createElement('button');up.className='btn tonal';up.innerHTML=icoSvg('i-upload')+'上传';
   var inp=document.createElement('input');inp.type='file';inp.className='hidden';
   up.onclick=function(){inp.click()};
@@ -918,27 +1024,6 @@ function renderToolbar(){
   var mk=document.createElement('button');mk.className='btn tonal';mk.innerHTML=icoSvg('i-newfolder')+'新建';
   mk.onclick=function(){newFolder(p)};
   tb.appendChild(mk);
-  if(p!=='/'){
-    var sharedNow=!!sharesMap[p];
-    var sh=document.createElement('button');sh.className='btn '+(sharedNow?'outlined':'filled');
-    sh.innerHTML=icoSvg(sharedNow?'i-folder':'i-folder-shared')+(sharedNow?'取消共享':'共享当前目录');
-    sh.onclick=function(){sharedNow?unshare(p):createShare(p)};
-    tb.appendChild(sh);
-  }
-  if(clip){
-    var paste=document.createElement('button');paste.className='btn filled';
-    paste.innerHTML=icoSvg('i-check')+'粘贴到此处'+(clip.mode==='cut'?'（剪切）':'（复制）');
-    paste.onclick=function(){doPaste()};
-    tb.appendChild(paste);
-    var cc=document.createElement('button');cc.className='btn text';cc.textContent='取消粘贴';
-    cc.onclick=function(){clip=null;renderToolbar()};
-    tb.appendChild(cc);
-  }
-  if(state.sel.size){
-    var del=document.createElement('button');del.className='btn err-filled';del.innerHTML=icoSvg('i-trash')+'删除('+state.sel.size+')';
-    del.onclick=function(){deleteSel()};
-    tb.appendChild(del);
-  }
 }
 function uploadFile(file){
   var fd=new FormData();fd.append('file',file);
@@ -985,18 +1070,38 @@ document.addEventListener('click',function(e){
 });
 
 /* ⋮ 行菜单 */
-function openRowMenu(e,path,isdir,name){
+function openRowMenu(e,path,isdir,name,zone){
   var m=$('#row-menu');m.innerHTML='';
+  var writable=zoneWritable({zone:zone});
+  var forbidden=(zone==='forbidden');
+  if(forbidden){
+    // blacklist: NO download (content may not leave), no copy-path games —
+    // only the explanation entry
+    m.appendChild(mi(icoSvg('i-lock'),'受保护文件',false,function(){toast('受保护文件：仅可查看名称，内容不可读取或下载','err')}));
+    m.classList.add('show');
+    var mw=m.offsetWidth||176,mh=m.offsetHeight||60;
+    var x=e.clientX,y=e.clientY;
+    if(x+mw>window.innerWidth-8)x=window.innerWidth-mw-8;
+    if(y+mh>window.innerHeight-8)y=window.innerHeight-mh-8;
+    m.style.left=x+'px';m.style.top=y+'px';
+    return;
+  }
   m.appendChild(mi(icoSvg('i-download'),isdir?'下载 zip':'下载',false,function(){downloadFile(path,isdir)}));
   m.appendChild(mi(icoSvg('i-copy'),'拷贝路径',false,function(){copyText(path)}));
-  m.appendChild(mi(icoSvg('i-edit'),'重命名',false,function(){renameModal(path,name)}));
-  m.appendChild(mi(icoSvg('i-cut'),'剪切',false,function(){setClip('cut',path)}));
+  if(writable){
+    m.appendChild(mi(icoSvg('i-edit'),'重命名',false,function(){renameModal(path,name)}));
+    m.appendChild(mi(icoSvg('i-cut'),'剪切',false,function(){setClip('cut',path)}));
+  }
   m.appendChild(mi(icoSvg('i-copy'),'复制',false,function(){setClip('copy',path)}));
-  if(isdir){
+  if(isdir&&writable){
     var sharedNow=!!sharesMap[path];
     m.appendChild(mi(icoSvg('i-share'),sharedNow?'取消共享':'共享',false,function(){sharedNow?unshare(path):createShare(path)}));
   }
-  m.appendChild(mi(icoSvg('i-trash'),'删除',true,function(){deleteOne(path,isdir)}));
+  if(writable){
+    m.appendChild(mi(icoSvg('i-trash'),'删除',true,function(){deleteOne(path,isdir)}));
+  }else{
+    m.appendChild(mi(icoSvg('i-lock'),'系统区只读',false,function(){toast('系统区只读：可在「关于本机 → 可编辑区」中开放此路径')}));
+  }
   m.classList.add('show');
   var mw=m.offsetWidth||176,mh=m.offsetHeight||260;
   var x=e.clientX,y=e.clientY;
@@ -1494,9 +1599,48 @@ function loadAbout(){
     rows+=agRow('项目主页','<a href="'+esc(a.homepage||'https://github.com/molodye/rustasa')+'" target="_blank" rel="noopener">'+esc(a.homepage||'https://github.com/molodye/rustasa')+'</a>');
     $('#about-table').innerHTML=rows;
     $('#about-table').classList.remove('hidden');
+    $('#about-policy').classList.remove('hidden');
+    renderPolicy();
   }).catch(function(e){
     $('#about-loading').textContent='加载失败：'+e.message;
   });
+}
+/* ===== 可编辑区管理（关于本机卡片） ===== */
+const POLICY_DEFAULTS=['/etc/apt/sources.list.d','/etc/apt/sources.list'];
+function renderPolicy(){
+  api('/v1/file/policy').then(function(list){
+    var box=$('#policy-list');box.innerHTML='';
+    (list||[]).forEach(function(p){
+      var isDefault=POLICY_DEFAULTS.indexOf(p)>=0;
+      var row=document.createElement('div');
+      row.style.cssText='display:flex;align-items:center;justify-content:space-between;background:var(--sc-high);border-radius:var(--sh-md);padding:6px 10px';
+      row.innerHTML='<span style="font-family:monospace;font-size:var(--fs-body-md)">✏️ '+esc(p)+(isDefault?' <span class="muted" style="font-size:var(--fs-label-lg)">（默认）</span>':'')+'</span>';
+      if(isDefault){
+        // defaults come back on removal server-side — don't show a button
+        // that pretends to work
+        var tag=document.createElement('span');
+        tag.className='muted';tag.style.fontSize='var(--fs-label-lg)';tag.textContent='内置';
+        row.appendChild(tag);box.appendChild(row);
+        return;
+      }
+      var del=document.createElement('button');
+      del.className='btn text';del.textContent='移除';
+      del.onclick=function(){
+        api('/v1/file/policy?path='+encodeURIComponent(p),{method:'DELETE'})
+          .then(function(l){toast('已移除，恢复默认保护','ok');renderPolicy()})
+          .catch(function(e){toast(e.message,'err')});
+      };
+      row.appendChild(del);box.appendChild(row);
+    });
+    if(!(list||[]).length)box.innerHTML='<div class="muted" style="font-size:var(--fs-label-lg)">（仅默认项）</div>';
+  }).catch(function(){});
+}
+function policyAdd(){
+  var p=$('#policy-path').value.trim();
+  if(!p)return;
+  api('/v1/file/policy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p})})
+    .then(function(){toast('已加入可编辑区，立即生效','ok');$('#policy-path').value='';renderPolicy()})
+    .catch(function(e){toast(e.message,'err')});
 }
 function agRow(k,v){
   return '<div class="ag-row"><span class="ag-k">'+k+'</span><span>'+v+'</span></div>';

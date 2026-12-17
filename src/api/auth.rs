@@ -68,6 +68,19 @@ fn save_credentials(c: &Credentials) -> Result<(), String> {
     })
 }
 
+/// Non-hashed password hook for sibling services: called with the PLAINTEXT
+/// password right after a successful save (only place that ever sees it).
+///   1. WebDAV htpasswd sync (dav.htpasswd ← admin password)
+///   2. SMB password sync (nas ← admin password) — one password for the whole
+///      box, Synology-style. Errors are logged, never fatal: the primary
+///      credential write already succeeded.
+pub fn sync_sibling_secrets(plain_password: &str) {
+    crate::service::shares::ensure_dav_auth(plain_password);
+    if let Err(e) = crate::service::shares::smbpasswd_set(plain_password) {
+        tracing::warn!("SMB 密码同步失败（WebUI 密码不受影响）: {}", e);
+    }
+}
+
 /// Create the initial account (setup flow). Fails if one already exists.
 /// A lock directory (mkdir is atomic on all filesystems) serializes concurrent
 /// inits so a race can't produce two "first" accounts.
@@ -114,7 +127,12 @@ pub fn init_credentials(username: &str, password: &str) -> Result<(), String> {
             username: sanitize_username(username)?,
             hash: hash_password(password)?,
         };
-        save_credentials(&cred)
+        let r = save_credentials(&cred);
+        if r.is_ok() {
+            // first init: seed the WebDAV credential too
+            sync_sibling_secrets(password);
+        }
+        r
     })();
     let _ = std::fs::remove_dir(&lock);
     if let Err(ref e) = result {
@@ -472,6 +490,11 @@ pub async fn auth_login(
         return json_err(StatusCode::UNAUTHORIZED, "用户名或密码错误");
     }
     ip_clear(&ip);
+    // v0.10 -> v0.11 升级修复：旧数据卷没有 dav.htpasswd / nas 密码库记录。
+    // 登录时手里有明文密码，顺手补齐；已有则不动，避免每次登录都重载 apache/smbd。
+    if !crate::service::shares::dav_auth_ready() || !crate::api::share::smb_account_ready() {
+        sync_sibling_secrets(&body.password);
+    }
     let token = session_create(body.username.trim());
     let cookie = format!(
         "{}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
@@ -527,6 +550,8 @@ pub async fn auth_change(headers: HeaderMap, Json(body): Json<ChangeReq>) -> Res
     if let Err(e) = save_credentials(&new_cred) {
         return json_err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
+    // keep sibling secrets in step (WebDAV htpasswd ← new admin password)
+    sync_sibling_secrets(&body.new_password);
     // bump our mtime baseline so guard() doesn't mistake OUR write for a reset
     if let Ok(mut seen) = AUTH_SEEN.lock() {
         *seen = auth_mtime();
@@ -661,6 +686,8 @@ pub fn cli_reset() {
         eprintln!("✗ 写入失败: {}", e);
         std::process::exit(1);
     }
+    // CLI reset path: same sibling-secret sync as the WebUI change flow
+    sync_sibling_secrets(&password);
     println!();
     println!("✓ 已重置。旧密码与全部 WebUI 会话即刻作废。");
     println!("  请用新账号登录 WebUI，之后可在右上角用户菜单中修改密码。");

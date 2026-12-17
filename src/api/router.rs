@@ -60,6 +60,10 @@ pub struct Share {
     pub name: String,
     pub path: String,
     pub anonymous: bool,
+    /// share-level read-only switch (SMB `read only = yes`); default false.
+    /// Missing field in legacy shares.json → false (serde default).
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 impl AppState {
@@ -93,11 +97,27 @@ pub fn save_shares(state: &Arc<AppState>) {
     }
 }
 
+/// (name, path, read_only) snapshot for the startup bootstrap — reads the
+/// persisted file directly (AppState may not exist yet at boot time).
+pub fn load_shares_for_bootstrap() -> Vec<(String, String, bool)> {
+    let mut out = Vec::new();
+    if let Ok(content) = std::fs::read_to_string(SHARES_FILE) {
+        if let Ok(list) = serde_json::from_str::<Vec<Share>>(&content) {
+            for s in list {
+                out.push((s.name, s.path, s.read_only));
+            }
+        }
+    }
+    out
+}
+
 pub fn build_router() -> Router {
     let state = AppState::new();
 
     Router::new()
         .route("/v1/file", get(crate::api::file::dir_path))
+        .route("/v1/file/zone", get(crate::api::file::path_zone))
+        .route("/v1/file/policy", get(crate::api::file::get_editable).post(crate::api::file::add_editable).delete(crate::api::file::remove_editable))
         .route(
             "/v1/file/content",
             get(crate::api::file::get_content).put(crate::api::file::put_content),
@@ -124,7 +144,11 @@ pub fn build_router() -> Router {
         )
         .route(
             "/v1/samba/shares/:id",
-            delete(crate::api::share::delete_share),
+            delete(crate::api::share::delete_share).patch(crate::api::share::update_share),
+        )
+        .route(
+            "/v1/samba/password",
+            post(crate::api::share::set_smb_password),
         )
         .route("/v1/sys/ssh-login", post(crate::api::ssh::ssh_login))
         .route("/v1/sys/wsssh", get(crate::api::ssh::ws_ssh))

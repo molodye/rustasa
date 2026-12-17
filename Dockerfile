@@ -45,14 +45,18 @@ LABEL org.opencontainers.image.title="rustasa" \
 RUN echo '#!/bin/sh\nexit 101' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
  && apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    samba samba-common-bin \
+    samba samba-common-bin samba-vfs-modules \
     apache2 apache2-utils \
     openssh-client sshpass ca-certificates docker.io \
  && rm -f /usr/sbin/policy-rc.d \
  && rm -rf /var/lib/apt/lists/* \
- && a2enmod dav dav_fs \
+ && groupadd -g 1001 data \
+ && useradd -u 1000 -M -s /usr/sbin/nologin nas \
+ && usermod -aG data www-data \
+ && a2enmod dav dav_fs authn_file authz_user \
  && (a2dissite 000-default || true) \
- && echo "Listen 8081" > /etc/apache2/ports.conf
+ && echo "Listen 8081" > /etc/apache2/ports.conf \
+ && printf '\n# rustasa-umask: group-writable WebDAV uploads\numask 0002\n' >> /etc/apache2/envvars
 
 COPY --from=builder /app/target/release/rustasa /usr/local/bin/rustasa
 COPY ui /ui

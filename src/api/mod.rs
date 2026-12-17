@@ -1,4 +1,5 @@
 pub mod file;
+pub mod file_policy;
 pub mod share;
 pub mod ssh;
 pub mod monitor;

@@ -14,6 +14,10 @@ async fn main() {
                 rustasa::api::auth::cli_reset();
                 return;
             }
+            "reset-smb" => {
+                rustasa::service::shares::cli_reset_smb();
+                return;
+            }
             "version" | "--version" => {
                 // smoke-test entry: `docker run --rm img rustasa version` must
                 // print and exit 0 — proves the binary runs on this arch/glibc
@@ -21,7 +25,7 @@ async fn main() {
                 return;
             }
             other => {
-                eprintln!("未知命令: {}\n用法: rustasa [reset-password | version]", other);
+                eprintln!("未知命令: {}\n用法: rustasa [reset-password | reset-smb | version]", other);
                 std::process::exit(2);
             }
         }
@@ -34,6 +38,23 @@ async fn main() {
     // ensure /etc/samba/smb.conf includes smb.casa.conf before smbd starts
     init_samba_main();
     ensure_dav_listen();
+    // /etc is not a volume: rebuild share configs from shares.json on every
+    // boot (a rebuilt container would otherwise lose all SMB/DAV sharing)
+    let boot_shares = rustasa::api::router::load_shares_for_bootstrap();
+    rustasa::service::shares::ensure_apache_umask();
+    rustasa::service::shares::sync_share_configs(&boot_shares);
+    // permission model bootstrap (idempotent): data group + setgid on data
+    // trees, `nas` SMB account (persisted in the samba volume), 30-day trash
+    rustasa::service::shares::bootstrap_permissions();
+    let _ = tokio::task::spawn_blocking(rustasa::api::file::clean_old_trash);
+    // re-arm trash purge every 24h (startup run alone would let bins grow
+    // forever on always-on machines)
+    tokio::spawn(async {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
+            let _ = tokio::task::spawn_blocking(rustasa::api::file::clean_old_trash).await;
+        }
+    });
 
     // temperature ring-buffer sampler (12s tick, in-memory only, never persisted)
     tokio::spawn(rustasa::api::monitor::temperature_task());
