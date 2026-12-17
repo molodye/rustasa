@@ -17,6 +17,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Unit tests (logic gate before image build)
+        run: |
+          cargo test --lib 2>&1 | tail -5
+          cargo test --lib 2>&1 | grep -q "0 failed" || exit 1
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
