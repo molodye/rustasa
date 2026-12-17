@@ -2,6 +2,8 @@
 **当前版本：v0.11.0** —— 软件面板重构为**应用/系统组件双区**（五层分类策略 + 手动指定持久化 + 系统组件禁操作双保险），通知中心扩展**系统级告警**（磁盘/温度），新增 **RISC-V** 平台镜像。 文件权限三层模型 + 回收站 + SMB 身份统一
 <img width="2193" height="1134" alt="image" src="https://github.com/user-attachments/assets/eb22d19e-203d-4f9e-98eb-a35de16b2e1c" />
 
+Rustasa
+
 轻量化的 CasaOS 精简版，Rust 单二进制实现的 NAS 管理面板。无数据库、无外部服务依赖，一个容器跑起全部功能。
 功能一览：文件管理 · SMB/WebDAV 共享 · Docker 容器面板 · 宿主机软件管理 · SSH 网页终端 · 温度/CPU/内存/磁盘监控 · 通知中心 · 单用户账号体系
 目录
@@ -27,14 +29,14 @@ SSH 网页终端
 📁 文件管理
 全盘读写：根 `/` 全盘可访问，包括系统目录和所有已挂载的硬盘/固态硬盘，新盘接入自动出现，零配置
 权限三层模型：黑名单（shadow/`.ssh`/密钥类文件，看都不行）→ 系统保护区（`/etc` `/usr` `/var` `/boot` 等只可看和下载）→ 数据区（其余一切自由读写）；保护区内的路径可加入可编辑区（关于本机页管理，默认已开放 `/etc/apt/sources.list(.d)`）开放写删
-数据区内的密钥文件（`\*.pem/\*.key` 等）不可读但可删除——你自己的文件不会被卡住
+数据区内的密钥文件（`\\\*.pem/\\\*.key` 等）不可读但可删除——你自己的文件不会被卡住
 根目录 `/` 只可浏览，永不可删改；目录不会复制/移动进自身；挂载点不可整体删除
 删除进回收站（`.rustasa-trash`，30 天自动清理；系统区删除被拦截不走回收站）
 MD3 磁贴网格视图，支持上传 / 新建 / 重命名 / 剪切 / 复制 / 粘贴 / 删除；保护区顶栏写按钮置灰提示，面包屑声明当前区域状态，行内只标 ✏️/🚫 例外
 文件夹一键打包为 zip 下载（纯 Rust deflate，容量上限保护）
 每项右上角 ⋮ 菜单；顶栏可直接「共享当前目录」
 🔗 共享
-SMB：勾选文件夹即生成共享，Windows / macOS / 手机文件管理器通过 `\\\\主机名\\共享名` 直接访问；「已共享」页集中管理（含只读开关）；专用账号 `nas`——与 WebUI 管理员密码自动同步（改 WebUI 密码即同步 SMB，升级后首次登录自动补齐），也可 `docker exec -it rustasa rustasa reset-smb` 单独重置；新建文件 0664 / 新建目录 2775（setgid），应用容器 `PGID=1001` 即可协作
+SMB：勾选文件夹即生成共享，Windows / macOS / 手机文件管理器通过 `\\\\\\\\主机名\\\\共享名` 直接访问；「已共享」页集中管理（含只读开关）；专用账号 `nas`——与 WebUI 管理员密码自动同步（改 WebUI 密码即同步 SMB，升级后首次登录自动补齐），也可 `docker exec -it rustasa rustasa reset-smb` 单独重置；新建文件 0664 / 新建目录 2775（setgid），应用容器 `PGID=1001` 即可协作
 WebDAV：同一共享自动通过 `http://主机:8081/dav/<名称>` 提供，apache2 托管，Basic 认证（用户 `dav`，密码同 WebUI），只监听 8081 不占 80 端口；只读共享在 DAV 侧同样只读
 共享安全：仅数据区目录可共享（系统区/黑名单路径/软链逃逸一律拒绝）；共享名限字母数字点下划线连字符；配置经 `testparm` / `configtest` 校验后生效，坏共享不拖垮其他共享；重建容器后共享自动恢复
 🐳 Docker 容器面板
@@ -82,23 +84,23 @@ Material Design 3 设计语言，明暗双主题一键切换（tonal palette 算
 一款为家用/小型 NAS 打造的轻量管理面板：文件管理、SMB/WebDAV 共享、Docker 容器、宿主软件管理、监控告警，一个容器全部搞定。单二进制 Rust 实现，零外部依赖，老设备也能流畅跑。
 快速开始
 ```bash
-docker run -d \\
-  --name rustasa \\
-  --privileged \\
-  --network host \\
-  --pid=host \\
-  -v /:/host \\
-  -v /var/run/docker.sock:/var/run/docker.sock \\
-  -v rustasa-data:/var/lib/rustasa \\
-  -v rustasa-samba:/var/lib/samba \\
+docker run -d \\\\
+  --name rustasa \\\\
+  --privileged \\\\
+  --network host \\\\
+  --pid=host \\\\
+  -v /:/host \\\\
+  -v /var/run/docker.sock:/var/run/docker.sock \\\\
+  -v rustasa-data:/var/lib/rustasa \\\\
+  -v rustasa-samba:/var/lib/samba \\\\
   ghcr.io/molodye/rustasa:v0.11
 ```
 打开 `http://主机IP:8084`，首次访问创建管理员账号。
-> \*\*参数说明\*\*
+> \\\*\\\*参数说明\\\*\\\*
 > - `--privileged` + `--network host`：管理 smbd / apache2 / Docker，并直接监听宿主端口（WebUI 8084 / WebDAV 8081 / SMB 445，无需 `-p` 映射）
 > - `-v /:/host`：文件管理与软件面板的数据来源（读写全盘）
 > - `--pid=host`：软件启停（nsenter 进宿主 systemd）与 CPU/内存 Top 进程依赖它
-> - `rustasa-data` 数据卷：账号凭据、共享记录、WebUI 地址、软件分类、文件策略，\*\*重建容器不丢\*\*
+> - `rustasa-data` 数据卷：账号凭据、共享记录、WebUI 地址、软件分类、文件策略，\\\*\\\*重建容器不丢\\\*\\\*
 > - `rustasa-samba` 卷：SMB 账号数据库，重建容器后 `nas` 密码依然有效
 > - 宿主机需已运行 sshd 供 SSH 终端连接
 镜像标签：
@@ -106,7 +108,7 @@ docker run -d \\
 ghcr.io/molodye/rustasa:latest    # 始终最新
 ghcr.io/molodye/rustasa:v0.10.4   # 版本镜像，可随时回滚
 ```
-> 首次拉取前需一次性设置：GitHub → Packages → `rustasa` → Package settings → \*\*Public\*\*。
+> 首次拉取前需一次性设置：GitHub → Packages → `rustasa` → Package settings → \\\*\\\*Public\\\*\\\*。
 端口
 服务	端口
 WebUI / API	8084
@@ -114,7 +116,7 @@ WebDAV	8081
 SMB	445
 NetBIOS	137/138/139
 构建
-GitHub Actions 自动构建 `linux/arm64, linux/amd64, linux/riscv64` 三架构镜像并推送 GHCR；打 `v\*` 标签时额外产出版本镜像，版本号编译期注入（关于本机可见）。
+GitHub Actions 自动构建 `linux/arm64, linux/amd64, linux/riscv64` 三架构镜像并推送 GHCR；打 `v\\\*` 标签时额外产出版本镜像，版本号编译期注入（关于本机可见）。
 设计原则
 数据安全第一：容器删除 / 软件卸载永远不碰用户数据；配置类操作只备配置
 单二进制 + 单文件 UI：Rust axum 后端 + 单 HTML 前端，无 Node 构建链
@@ -130,7 +132,7 @@ src/
     file.rs         # 文件浏览/编辑/上传/下载(zip)/批量操作
     share.rs        # SMB + WebDAV 共享管理
     software.rs     # 软件面板：dpkg 解析 + 进程/端口归属 + 服务操作
-    software\_policy.rs  # 应用/系统组件分类策略（纯函数 + 单元测试）
+    software\\\_policy.rs  # 应用/系统组件分类策略（纯函数 + 单元测试）
     docker.rs       # Docker 容器/镜像面板
     monitor.rs      # 硬件采集 + 温度环形队列 + SSE
     notify.rs       # 通知中心：状态比对 + 告警 + SSE
