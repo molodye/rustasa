@@ -113,16 +113,16 @@ docker exec -it rustasa rustasa reset-password
 ## 快速开始
 
 ```bash
-docker run -d \\\\\\\\
-  --name rustasa \\\\\\\\
-  --privileged \\\\\\\\
-  --network host \\\\\\\\
-  --pid=host \\\\\\\\
-  -v /:/host \\\\\\\\
-  -v /var/run/docker.sock:/var/run/docker.sock \\\\\\\\
-  -v rustasa-data:/var/lib/rustasa \\\\\\\\
-  -v rustasa-samba:/var/lib/samba \\\\\\\\
-  ghcr.io/molodye/rustasa:v0.11
+sudo docker run -d \
+  --name rustasa \
+  --privileged \
+  --network host \
+  --pid=host \
+  -v /:/host \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v rustasa-data:/var/lib/rustasa \
+  -v rustasa-samba:/var/lib/samba \
+  ghcr.io/molodye/rustasa:latest
 ```
 
 打开 `http://主机IP:8084`，首次访问创建管理员账号。
