@@ -1,8 +1,7 @@
 # Rustasa
 
-
-
 轻量化的 CasaOS 精简版，Rust 单二进制实现的 NAS 管理面板。无数据库、无外部服务依赖，一个容器跑起全部功能。
+<img width="2234" height="1149" alt="界面展示" src="https://github.com/user-attachments/assets/10c74efd-eb2a-4cbb-b700-6370a38f7ff0" />
 
 **功能一览**：文件管理 · SMB/WebDAV 共享 · Docker 容器面板 · 宿主机软件管理 · SSH 网页终端 · 温度/CPU/内存/磁盘监控 · 通知中心 · 单用户账号体系
 
