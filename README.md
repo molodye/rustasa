@@ -84,16 +84,16 @@ Material Design 3 设计语言，明暗双主题一键切换（tonal palette 算
 一款为家用/小型 NAS 打造的轻量管理面板：文件管理、SMB/WebDAV 共享、Docker 容器、宿主软件管理、监控告警，一个容器全部搞定。单二进制 Rust 实现，零外部依赖，老设备也能流畅跑。
 快速开始
 ```bash
-docker run -d \\
-  --name rustasa \\
-  --privileged \\
-  --network host \\
-  --pid=host \\
-  -v /:/host \\
-  -v /var/run/docker.sock:/var/run/docker.sock \\
-  -v rustasa-data:/var/lib/rustasa \\
-  -v rustasa-samba:/var/lib/samba \\
-  ghcr.io/molodye/rustasa:v0.11
+docker run -d \
+  --name rustasa \
+  --privileged \
+  --network host \
+  --pid=host \
+  -v /:/host \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v rustasa-data:/var/lib/rustasa \
+  -v rustasa-samba:/var/lib/samba \
+  ghcr.io/molodye/rustasa:latest
 ```
 打开 `http://主机IP:8084`，首次访问创建管理员账号。
 > \*\*参数说明\*\*
