@@ -153,6 +153,11 @@ pub fn build_router() -> Router {
         .route("/v1/sys/ssh-login", post(crate::api::ssh::ssh_login))
         .route("/v1/sys/wsssh", get(crate::api::ssh::ws_ssh))
         .route("/v1/hardware", get(crate::api::monitor::get_hardware))
+        .route("/v1/disk-health", get(crate::api::monitor::disk_health))
+        .route(
+            "/v1/disk-health/refresh",
+            post(crate::api::monitor::disk_health_refresh),
+        )
         .route("/api/temperature/stream", get(crate::api::monitor::temperature_stream))
         .route("/v1/about", get(crate::api::monitor::get_about))
         .route("/v1/processes", get(crate::api::monitor::get_processes))
@@ -210,6 +215,12 @@ pub fn build_router() -> Router {
             get(crate::api::notify::notif_stream),
         )
         .route("/v1/software", get(crate::api::software::list_software))
+        // NOTE: must come before /:pkg/detail — axum matches in registration
+        // order and "search" would otherwise be captured as a package name
+        .route(
+            "/v1/software/search",
+            get(crate::api::software::software_search),
+        )
         .route(
             "/v1/software/:pkg/detail",
             get(crate::api::software::software_detail),

@@ -35,6 +35,9 @@ pub struct SshLoginResp {
 #[derive(Deserialize)]
 pub struct WsSshQuery {
     pub username: Option<String>,
+    /// v0.11.2: no longer read from the URL; the password arrives as the first
+    /// ws message. Field kept (Option) so old clients fail gracefully instead
+    /// of erroring on deserialization.
     pub password: Option<String>,
     pub port: Option<String>,
     pub cols: Option<u32>,
@@ -72,10 +75,19 @@ pub async fn ws_ssh(ws: WebSocketUpgrade, Query(q): Query<WsSshQuery>) -> Respon
 
 async fn ssh_ws_loop(mut socket: WebSocket, q: WsSshQuery) {
     let user = q.username.unwrap_or_default();
-    let pass = q.password.unwrap_or_default();
     let port = q.port.unwrap_or_else(|| "22".to_string());
     let cols = q.cols.unwrap_or(120) as u16;
     let rows = q.rows.unwrap_or(32) as u16;
+    // v0.11.2: the password arrives as the FIRST ws message, not in the URL —
+    // query strings end up in access/proxy logs, ws frames do not.
+    let pass = match tokio::time::timeout(std::time::Duration::from_secs(5), socket.recv()).await {
+        Ok(Some(Ok(Message::Text(t)))) => t,
+        _ => {
+            let _ = socket.send(Message::Text("missing credentials".into())).await;
+            return;
+        }
+    };
+    let pass = pass.trim().to_string();
 
     let OpenptyResult { master, slave } = match openpty(None, None) {
         Ok(r) => r,

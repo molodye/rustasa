@@ -183,6 +183,10 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 .list-row .l-ico{width:34px;height:34px;border-radius:var(--sh-xs);background:var(--sc);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .list-row .l-ico .ico{font-size:20px;width:20px;height:20px}
 .list-row.dir .l-ico{color:var(--primary)}
+/* v0.11.2: same zone coloring as tiles, for the list view */
+.list-row.dir[data-zone=protected] .l-ico{color:var(--outline,var(--on-surface-variant))}
+.list-row.dir[data-zone=editable] .l-ico{color:var(--tertiary,#7d5260)}
+.list-row.dir[data-zone=forbidden] .l-ico{color:var(--error,#b3261e)}
 .list-row.img .l-ico{color:var(--t-img)}.list-row.video .l-ico{color:var(--t-video)}
 .list-row.audio .l-ico{color:var(--t-audio)}.list-row.zip .l-ico{color:var(--t-zip)}
 .list-row.pdf .l-ico{color:var(--t-pdf)}.list-row.sheet .l-ico{color:var(--t-sheet)}
@@ -205,6 +209,12 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 .tile .t-ico{font-size:40px;width:48px;height:48px;margin:0 auto;display:flex;align-items:center;justify-content:center}
 .tile .t-ico .ico{font-size:40px;width:40px;height:40px}
 .tile.dir .t-ico{color:var(--primary)}
+/* v0.11.2: folders wear their permission zone — the design intent from the
+   three-zone model, previously only visible on the chip */
+.tile.dir[data-zone=protected] .t-ico{color:var(--outline,var(--on-surface-variant))}
+.tile.dir[data-zone=editable] .t-ico{color:var(--tertiary,#7d5260)}
+.tile.dir[data-zone=forbidden] .t-ico{color:var(--error,#b3261e)}
+.tile.dir.shared .t-ico{color:var(--primary)}
 .tile.img .t-ico{color:var(--t-img)}.tile.video .t-ico{color:var(--t-video)}
 .tile.audio .t-ico{color:var(--t-audio)}.tile.zip .t-ico{color:var(--t-zip)}
 .tile.code .t-ico{color:var(--t-doc)}.tile.doc .t-ico{color:var(--t-doc)}
@@ -542,9 +552,16 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
       <div id="shares-list"><div class="muted">加载中...</div></div>
       <p class="muted" style="margin-top:18px;font-size:var(--fs-label-lg)">还没有共享？去「文件」页进入某个文件夹，点顶栏"共享当前目录"，或在文件磁贴的 ⋮ 菜单里选择"共享"。</p>
     </div>
-    <!-- 软件（应用区 + 只读系统组件区） -->
+    <!-- 软件（搜索添加 + 我的应用 + 只读系统组件区） -->
     <div class="view" id="view-software">
-      <div class="sec-head"><h2>软件</h2><span class="muted">宿主机 dpkg 安装的应用 · 系统组件默认隐藏 · 容器在 Docker 页查看</span><button class="btn text" onclick="loadSoftware()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
+      <div class="sec-head"><h2>软件</h2><span class="muted">宿主机 dpkg 软件包 · 在下方搜索添加你的应用 · 容器在 Docker 页查看</span><button class="btn text" onclick="loadSoftware()"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button></div>
+      <!-- 全局搜索框：先搜索，再管理 -->
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;position:relative">
+        <input id="sw-search" placeholder="搜索本机已安装的软件，如 nginx、samba、docker…" autocomplete="off"
+          style="flex:1;background:var(--sc-high);border:1px solid var(--outline-variant);border-radius:var(--sh-lg);padding:11px 14px;color:var(--on-surface);font-size:var(--fs-body-lg)">
+        <svg class="ico" style="position:absolute;left:14px;color:var(--on-surface-variant);pointer-events:none"><use href="#i-list"/></svg>
+        <div id="sw-search-hits" class="hidden" style="position:absolute;top:100%;left:0;right:0;z-index:30;background:var(--sc-high);border:1px solid var(--outline-variant);border-radius:var(--sh-lg);box-shadow:var(--sh-lg,0 4px 16px rgba(0,0,0,.18));margin-top:4px;max-height:320px;overflow:auto"></div>
+      </div>
       <div id="sw-note" class="muted" style="font-size:var(--fs-label-lg)"></div>
       <div id="sw-apps"></div>
       <div id="sw-sys-box"></div>
@@ -562,6 +579,14 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
         <div class="about-desc">轻量 NAS 管理面板 · 单二进制 Rust</div>
         <div id="about-loading" class="muted" style="font-size:var(--fs-label-lg);margin-top:14px">加载中...</div>
         <div id="about-table" class="about-grid hidden"></div>
+        <div id="about-disk" class="hidden" style="margin-top:22px;text-align:left;background:var(--sc-low);border-radius:var(--sh-lg);padding:14px 16px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+            <strong style="font-size:var(--fs-body-lg)">💾 磁盘健康</strong>
+            <button class="btn text" onclick="refreshDiskHealth()" title="立即读一次 SMART（休眠中的盘不会被唤醒）"><svg class="ico"><use href="#i-refresh"/></svg>体检</button>
+          </div>
+          <p class="muted" style="font-size:var(--fs-label-lg);margin:0 0 4px"><span id="disk-checked-at">尚未体检</span> · 启动后每 30 天自动体检一次，平时不访问硬盘</p>
+          <div id="disk-health-list" style="display:flex;flex-direction:column;gap:6px"></div>
+        </div>
         <div id="about-policy" class="hidden" style="margin-top:22px;text-align:left;background:var(--sc-low);border-radius:var(--sh-lg);padding:14px 16px">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
             <strong style="font-size:var(--fs-body-lg)">🔓 可编辑区（系统区白名单）</strong>
@@ -684,13 +709,20 @@ $all('.rail-item').forEach(function(el){
     if(activeView==='files'){renderFiles();renderToolbar();}
     if(activeView==='docker'){loadDocker();loadImages();}
     if(activeView==='shares'){loadSharesView();}
-    if(activeView==='software'){loadSoftware();}
+    if(activeView==='software'){loadSoftware();swSearchBind();}
     if(activeView==='about'){loadAbout();}
     if(activeView==='terminal'){
       try{
         $('#t-user').value=localStorage.getItem('rustasa-term-user')||'root';
         $('#t-port').value=localStorage.getItem('rustasa-term-port')||'22';
       }catch(e){}
+      // v0.11.1 bugfix: both the login card and the terminal were hidden on
+      // first entry — the page looked dead ("click does nothing"). Show the
+      // login card unless an SSH session is already up.
+      if($('#term-wrap').classList.contains('hidden')){
+        $('#term-login').classList.remove('hidden');
+        $('#t-pass').focus();
+      }
     }
   };
 });
@@ -864,6 +896,7 @@ function tile(name,isdir,path,noMenu,shared,zone){
   }
   t.className=cls;
   t.title=name+'（'+typeTip+'）';
+  if(isdir)t.dataset.zone=zone; // folder icon color follows the permission zone
   t.innerHTML='<span class="t-ico">'+icon+'</span>'+
     '<div class="t-name">'+esc(name)+'</div>'+
     (shared?'<span class="t-badge">共享</span>':'')+
@@ -899,6 +932,7 @@ function listRow(name,isdir,path,noMenu,shared,zone){
   }
   t.className=cls;
   t.title=name+'（'+typeTip+'）';
+  if(isdir)t.dataset.zone=zone;
   t.innerHTML='<span class="l-ico">'+icon+'</span>'+
     '<span class="l-name">'+esc(name)+'</span>'+
     (shared?'<span class="t-badge">共享</span>':'')+
@@ -1203,7 +1237,9 @@ function openTerm(){
 function connectWs(u,pw,pt){
   var cols=120,rows=32;
   var proto=location.protocol==='https:'?'wss':'ws';
-  var url=proto+'://'+location.host+'/v1/sys/wsssh?username='+encodeURIComponent(u)+'&password='+encodeURIComponent(pw)+'&port='+encodeURIComponent(pt)+'&cols='+cols+'&rows='+rows;
+  // v0.11.2: password no longer in the URL (it leaks into access logs) — it is
+  // sent as the first ws message after the upgrade completes.
+  var url=proto+'://'+location.host+'/v1/sys/wsssh?username='+encodeURIComponent(u)+'&port='+encodeURIComponent(pt)+'&cols='+cols+'&rows='+rows;
   var wrap=$('#term-wrap');wrap.classList.remove('hidden');
   var out=$('#term-out');out.textContent='正在连接...';out.focus();
   if(termWatch)clearTimeout(termWatch);
@@ -1213,7 +1249,11 @@ function connectWs(u,pw,pt){
     }
   },8000);
   wsTerm=new WebSocket(url);
-  wsTerm.onopen=function(){clearTimeout(termWatch);out.textContent='';};
+  wsTerm.onopen=function(){
+    clearTimeout(termWatch);
+    wsTerm.send(pw); // credentials handshake (first message, see ssh.rs)
+    out.textContent='';
+  };
   wsTerm.onmessage=function(ev){
     if(typeof ev.data==='string')out.textContent+=ev.data;
     else out.textContent+=new TextDecoder().decode(ev.data);
@@ -1600,10 +1640,56 @@ function loadAbout(){
     $('#about-table').innerHTML=rows;
     $('#about-table').classList.remove('hidden');
     $('#about-policy').classList.remove('hidden');
+    $('#about-disk').classList.remove('hidden');
     renderPolicy();
+    loadDiskHealth();
   }).catch(function(e){
     $('#about-loading').textContent='加载失败：'+e.message;
   });
+}
+/* ===== 磁盘健康（关于本机卡片）=====
+   打开页面只读缓存（内存/JSON），绝不访问硬盘。
+   SMART 体检：启动后每 30 天自动一次；「体检」按钮手动触发。 */
+function loadDiskHealth(){
+  var box=$('#disk-health-list');
+  if(!box)return;
+  box.innerHTML='<span class="muted">读取上次体检结果…</span>';
+  api('/v1/disk-health').then(function(snap){
+    $('#disk-checked-at').textContent=snap.checked_at
+      ?'上次体检：'+new Date(snap.checked_at*1000).toLocaleString()
+      :'尚未体检（启动后每 30 天自动一次，或点右侧「体检」）';
+    box.innerHTML='';
+    if(!snap.disks||!snap.disks.length){
+      box.innerHTML='<span class="muted">暂无体检数据'+(snap.checked_at?'':'（尚未体检）')+'——点「体检」立即读一次 SMART（休眠的盘不会被唤醒）</span>';
+      return
+    }
+    snap.disks.forEach(function(d){
+      var row=document.createElement('div');
+      row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--sc-high);border-radius:var(--sh-md);padding:8px 12px;margin-top:6px';
+      var dotColor={ok:'var(--primary)',standby:'var(--outline-variant)',warning:'var(--tertiary,#b69121)',failing:'var(--error,#b3261e)'}[d.state]||'var(--outline-variant)';
+      var dotText={ok:'健康',standby:'休眠',warning:'警告',failing:'故障',unsupported:'不支持'}[d.state]||d.state;
+      row.innerHTML='<span style="font-family:monospace;font-size:var(--fs-body-md)">'+esc(d.device)+(d.model?' · '+esc(d.model):'')+
+        (d.temp!=null?' · <b>'+d.temp+'°C</b>':'')+
+        '<br><span class="muted" style="font-size:var(--fs-label-lg)">'+esc(d.note)+'</span></span>'+
+        '<span style="white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+dotColor+';margin-right:5px"></span>'+dotText+'</span>';
+      box.appendChild(row);
+    });
+  }).catch(function(e){
+    box.innerHTML='<span class="muted">读取失败：'+esc(e.message)+'</span>';
+  });
+}
+function refreshDiskHealth(){
+  var btn=event&&event.target;var old='';
+  var box=$('#disk-health-list');
+  if(box)box.innerHTML='<span class="muted">正在体检 SMART（休眠盘只报状态不唤醒）…</span>';
+  fetch('/v1/disk-health/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+    .then(function(r){return r.json()})
+    .then(function(j){
+      if(j.success!==200)throw new Error(j.message||'体检失败');
+      loadDiskHealth();
+      toast('磁盘体检完成','ok');
+    })
+    .catch(function(e){toast(e.message,'err');loadDiskHealth()});
 }
 /* ===== 可编辑区管理（关于本机卡片） ===== */
 const POLICY_DEFAULTS=['/etc/apt/sources.list.d','/etc/apt/sources.list'];
@@ -1916,12 +2002,22 @@ function renderSwSys(){
   var box=$('#sw-sys-box');
   if(!window.swSysOpen){box.innerHTML='';box.appendChild(swSysHead());return}
   if(window.swAll){
+    var q=($('#sw-sys-search')&&$('#sw-sys-search').value.trim().toLowerCase())||'';
     var sys=window.swAll.items.filter(function(s){return s.kind==='system'});
+    var shown=q?sys.filter(function(s){return s.pkg.toLowerCase().indexOf(q)>=0||(s.desc&&s.desc.toLowerCase().indexOf(q)>=0)}):sys;
     box.innerHTML='';
     box.appendChild(swSysHead());
+    var sbar=document.createElement('div');
+    sbar.style.cssText='margin:8px 0';
+    sbar.innerHTML='<input id="sw-sys-search" placeholder="搜索组件名…" autocomplete="off" style="width:100%;max-width:320px;background:var(--sc-high);border:1px solid var(--outline-variant);border-radius:var(--sh-md);padding:8px 12px;color:var(--on-surface);font-size:var(--fs-body-md)">';
+    box.appendChild(sbar);
+    $('#sw-sys-search').addEventListener('input',function(){
+      clearTimeout(window.swSysSearchTimer);
+      window.swSysSearchTimer=setTimeout(renderSwSys,250);
+    });
     var wrap=document.createElement('div');
-    sys.forEach(function(s){wrap.appendChild(swRow(s,true))});
-    if(!sys.length)wrap.innerHTML='<div class="muted" style="padding:10px 4px">没有系统组件记录</div>';
+    shown.forEach(function(s){wrap.appendChild(swRow(s,true))});
+    if(!shown.length)wrap.innerHTML='<div class="muted" style="padding:10px 4px">'+(q?'没有匹配“'+esc(q)+'”的组件':'没有系统组件记录')+'</div>';
     box.appendChild(wrap);
     return;
   }
@@ -1957,11 +2053,11 @@ function loadSoftware(){
     var apps=d.items.filter(function(s){return s.kind==='app'});
     var sysHidden=(d.counts&&d.counts.system)||0;
     $('#sw-note').textContent=apps.length
-      ?('已确认 '+apps.length+' 个应用 · 系统组件 '+sysHidden+' 个已隐藏 · 数据来源：'+(d.source||'宿主 dpkg 数据库'))
-      :(sysHidden?('系统组件 '+sysHidden+' 个已隐藏 · 数据来源：'+(d.source||'宿主 dpkg 数据库')):'');
+      ?('我的应用 '+apps.length+' 个 · 系统组件 '+sysHidden+' 个默认隐藏（展开下方查看）')
+      :'还没有添加应用——用上方搜索框找到你装的软件，点击即可加入';
     list.innerHTML='';
     if(!apps.length){
-      list.innerHTML='<div class="muted" style="padding:14px 4px;text-align:center">还没有检测到应用<br><span style="font-size:var(--fs-label-md)">装好应用后会自动出现在这里；如果没出现，展开下方「系统组件」手动加入</span></div>';
+      list.innerHTML='<div class="muted" style="padding:14px 4px;text-align:center">在上方搜索框输入软件名（如 nginx / samba / qBittorrent）<br><span style="font-size:var(--fs-label-md)">搜索结果点击即可加入「我的应用」，解锁启动/升级/卸载等操作</span></div>';
       $('#sw-sys-box').appendChild(swSysHead());
       return;
     }
@@ -1971,6 +2067,54 @@ function loadSoftware(){
     list.innerHTML='<div class="muted" style="padding:8px 4px">加载失败：'+esc(e.message)+'</div>';
     if(String(e.message).indexOf('未登录')>=0)handle401();
   });
+}
+/* ===== 软件搜索（v0.11.2：搜索即添加，替代规则猜分类） ===== */
+var swSearchTimer=null;
+function swSearchBind(){
+  var inp=$('#sw-search');
+  if(!inp||inp.dataset.bound)return;
+  inp.dataset.bound='1';
+  inp.addEventListener('input',function(){
+    if(swSearchTimer)clearTimeout(swSearchTimer);
+    var q=inp.value.trim();
+    if(!q){$('#sw-search-hits').classList.add('hidden');return}
+    swSearchTimer=setTimeout(function(){swSearchDo(q)},300);
+  });
+  inp.addEventListener('keydown',function(ev){if(ev.key==='Escape')$('#sw-search-hits').classList.add('hidden')});
+  document.addEventListener('click',function(ev){
+    var box=$('#sw-search-hits');
+    if(box&&!box.classList.contains('hidden')&&!box.contains(ev.target)&&ev.target!==inp)box.classList.add('hidden');
+  });
+}
+function swSearchDo(q){
+  api('/v1/software/search?q='+encodeURIComponent(q)).then(function(hits){
+    var box=$('#sw-search-hits');
+    if(!hits||!hits.length){box.innerHTML='<div style="padding:10px 14px" class="muted">没有匹配的已安装软件</div>';box.classList.remove('hidden');return}
+    box.innerHTML='';
+    hits.forEach(function(h){
+      var row=document.createElement('div');
+      row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--outline-variant)';
+      row.innerHTML='<span><b>'+esc(h.pkg)+'</b> <span class="muted" style="font-size:var(--fs-label-lg)">'+esc(h.version)+' · '+(h.size_kb?fmtSize(h.size_kb*1024):'')+'</span><br><span class="muted" style="font-size:var(--fs-label-lg)">'+esc(h.desc||'')+'</span></span>'+
+        '<span class="chip '+(h.is_app?'webui':'')+'" style="white-space:nowrap">'+(h.is_app?'已在应用列表':'添加')+'</span>';
+      row.onclick=function(){box.classList.add('hidden');$('#sw-search').value='';swSearchPick(h)};
+      box.appendChild(row);
+    });
+    box.classList.remove('hidden');
+  }).catch(function(e){
+    toast('搜索失败：'+e.message,'err');
+  });
+}
+function swSearchPick(h){
+  // mark it as an app (the user's decision replaces rule-based guessing),
+  // then refresh so the row lands in "我的应用" with full action buttons
+  fetch('/v1/software/'+encodeURIComponent(h.pkg)+'/pin',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+    .then(function(r){return r.json()})
+    .then(function(j){
+      if(j.success===200){toast('已加入我的应用：'+h.pkg,'ok')}
+      else{toast(j.message||'已刷新','err')}
+      loadSoftware();
+    })
+    .catch(function(){loadSoftware()});
 }
 function showSoftwareDetail(s){
   var rows='';

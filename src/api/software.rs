@@ -704,6 +704,85 @@ pub async fn list_software(
     Json(crate::state::Result::ok(list))
 }
 
+/// GET /v1/software/search?q=nginx — search EVERY installed dpkg package
+/// (apps and components alike: the user decides what becomes an "app").
+/// Prefix matches on the package name rank first, then substring matches on
+/// the name, then on the description; capped at 20 rows. Zero cost: the dpkg
+/// cache is already warm and this is a pure in-memory filter.
+#[derive(serde::Serialize)]
+pub struct SearchHit {
+    pub pkg: String,
+    pub desc: String,
+    pub version: String,
+    pub size_kb: u64,
+    pub is_app: bool,
+}
+
+pub async fn software_search(
+    headers: axum::http::HeaderMap,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+) -> Json<crate::state::Result<Vec<SearchHit>>> {
+    if crate::api::auth::guard(&headers).is_err() {
+        return Json(crate::state::Result::err(401, "未登录"));
+    }
+    let q = query
+        .as_deref()
+        .unwrap_or("")
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("q="))
+        .map(|v| v.replace("%20", " ").replace("%2F", "/").to_lowercase())
+        .unwrap_or_default();
+    let hits = tokio::task::spawn_blocking(move || search_impl(&q)).await.unwrap_or_default();
+    Json(crate::state::Result::ok(hits))
+}
+
+fn search_impl(q: &str) -> Vec<SearchHit> {
+    let q = q.trim();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let overrides = crate::api::software_policy::load_overrides();
+    let mut name_prefix: Vec<SearchHit> = Vec::new();
+    let mut name_contains: Vec<SearchHit> = Vec::new();
+    let mut desc_contains: Vec<SearchHit> = Vec::new();
+    for e in parse_dpkg_cached() {
+        let pkg_lc = e.pkg.to_lowercase();
+        let hit = SearchHit {
+            pkg: e.pkg.clone(),
+            desc: e.desc.lines().next().unwrap_or("").to_string(),
+            version: e.version.clone(),
+            size_kb: e.installed_size_kb,
+            is_app: matches!(overrides.get(&e.pkg).map(|s| s.as_str()), Some("app"))
+                || (!e.essential && crate::api::software_policy::classify(
+                    &crate::api::software_policy::PkgFacts {
+                        pkg: &e.pkg,
+                        essential: e.essential,
+                        priority: &e.priority,
+                        has_unit: !find_unit(&e.pkg).is_empty(),
+                    },
+                    &overrides,
+                ) == crate::api::software_policy::Kind::App),
+        };
+        if pkg_lc.starts_with(q) {
+            name_prefix.push(hit);
+        } else if pkg_lc.contains(q) {
+            name_contains.push(hit);
+        } else if e.desc.to_lowercase().contains(q) {
+            desc_contains.push(hit);
+        }
+    }
+    name_prefix.truncate(20);
+    if name_prefix.len() < 20 {
+        name_contains.truncate(20 - name_prefix.len());
+    }
+    if name_prefix.len() + name_contains.len() < 20 {
+        desc_contains.truncate(20 - name_prefix.len() - name_contains.len());
+    }
+    name_prefix.extend(name_contains);
+    name_prefix.extend(desc_contains);
+    name_prefix
+}
+
 /// GET /v1/software/:pkg/detail — the list already carries every detail field;
 /// this endpoint exists so the UI can lazily refresh one row. Detail always
 /// sees the full inventory (system rows are read-only client-side).

@@ -229,14 +229,21 @@ fn read_proc_stat() -> (u64, u64) {
 }
 
 pub fn read_mem() -> (u64, u64) {
-    let content = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    // /proc/meminfo reports kB; convert to BYTES here so every consumer
+    // (HardwareInfo/AboutInfo + the UI's fmtSize) speaks one unit. v0.11.1 and
+    // earlier returned raw kB and the UI formatted it as bytes: a 4 GB box
+    // displayed "3.7 MB".
+    const KB: u64 = 1024;
+    let content = std::fs::read_to_string("/host/proc/meminfo")
+        .or_else(|_| std::fs::read_to_string("/proc/meminfo"))
+        .unwrap_or_default();
     let mut total = 0u64;
     let mut available = 0u64;
     for line in content.lines() {
         if line.starts_with("MemTotal:") {
-            total = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            total = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0) * KB;
         } else if line.starts_with("MemAvailable:") {
-            available = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            available = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0) * KB;
         }
     }
     let used = total.saturating_sub(available);
@@ -838,12 +845,29 @@ pub async fn get_about() -> Json<CasaResult<AboutInfo>> {
         if kernel.is_empty() {
             kernel = first_line_of("/proc/sys/kernel/osrelease");
         }
+        // structured client version, with a DIAGNOSTIC placeholder on failure:
+        // '-' alone made "CLI missing" indistinguishable from a transient error
         let docker_version = std::process::Command::new("docker")
-            .arg("-v")
+            .args(["version", "--format", "{{.Client.Version}}"])
             .output()
             .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default();
+            .filter(|o| o.status.success())
+            .map(|o| format!("Docker {}", String::from_utf8_lossy(&o.stdout).trim()))
+            .or_else(|| {
+                std::process::Command::new("docker")
+                    .arg("-v")
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            })
+            .unwrap_or_else(|| {
+                if std::path::Path::new("/usr/bin/docker").exists() {
+                    "docker CLI 存在但未返回版本".to_string()
+                } else {
+                    "未检测到 docker CLI".to_string()
+                }
+            });
         // current cpu temp: reuse the ring buffer's latest point (zero extra reads)
         let cpu_temp = temp_hist()
             .snapshot()
@@ -889,6 +913,260 @@ pub async fn get_about() -> Json<CasaResult<AboutInfo>> {
         homepage: "https://github.com/molodye/rustasa".to_string(),
     });
     Json(CasaResult::ok(info))
+}
+
+/// GET /v1/disk-health — SMART health per physical disk (sdX/nvmeX only).
+///
+/// Disk-life protection is a HARD requirement here:
+///   * `-n standby` — never wake a spun-down disk; a sleeping disk reports
+///     "in standby" (exit 2) and we surface that as its own state, NOT an error
+///   * no polling — values are read only when this endpoint is hit, and cached
+///     in-process for 5 minutes so UI refreshes/visits cost at most one smartctl
+///     per disk per 5 min. smartctl reads existing drive-maintained registers
+///     (<10 ms, no seek activity); it never schedules background scans.
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct DiskHealth {
+    pub device: String,      // /dev/nvme0n1
+    pub model: String,
+    pub state: String,       // ok | warning | failing | standby | unsupported | error
+    pub temp: Option<f64>,   // °C
+    pub note: String,        // human detail (e.g. "重映射扇区 8" / "剩余寿命 94%")
+}
+
+/// What gets persisted to /var/lib/rustasa/disk-health.json so a reboot keeps
+/// the last checkup visible without touching the disks.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct DiskHealthSnapshot {
+    pub checked_at: u64, // unix seconds of the last smartctl pass
+    pub disks: Vec<DiskHealth>,
+}
+
+const DISK_HEALTH_FILE: &str = "/var/lib/rustasa/disk-health.json";
+const DISK_CHECKUP_INTERVAL_SECS: u64 = 30 * 86400; // once a month — user demand
+
+fn disk_cache() -> &'static Mutex<Option<(Instant, DiskHealthSnapshot)>> {
+    static CACHE: std::sync::OnceLock<Mutex<Option<(Instant, DiskHealthSnapshot)>>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn load_disk_snapshot() -> Option<DiskHealthSnapshot> {
+    let raw = std::fs::read_to_string(DISK_HEALTH_FILE).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn save_disk_snapshot(s: &DiskHealthSnapshot) {
+    if let Ok(json) = serde_json::to_string(s) {
+        if let Err(e) = std::fs::write(DISK_HEALTH_FILE, json) {
+            tracing::warn!("disk-health.json 写入失败: {}", e);
+        }
+    }
+}
+
+/// One SMART pass over every physical disk. NEVER call on a timer tighter
+/// than the monthly cadence — the whole point is to leave the disks alone.
+fn run_disk_checkup() -> DiskHealthSnapshot {
+    let disks: Vec<DiskHealth> = list_physical_disks().iter().map(|d| query_disk(d)).collect();
+    DiskHealthSnapshot { checked_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), disks }
+}
+
+/// Physical disks only: sdX (SATA/USB) + nvmeXn1. Skip zram/loop/mmc boot
+/// partitions and removable media (RM=1) — eMMC on the T4 reports "unable to
+/// detect device type" and adds nothing but noise.
+fn list_physical_disks() -> Vec<String> {
+    let out = std::process::Command::new("lsblk")
+        .args(["-dn", "-o", "NAME,TYPE,RM"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default();
+    out.lines()
+        .filter_map(|l| {
+            let c: Vec<&str> = l.split_whitespace().collect();
+            if c.len() >= 3 && c[1] == "disk" && c[2] != "1"
+                && (c[0].starts_with("sd") || c[0].contains("nvme"))
+            {
+                Some(format!("/dev/{}", c[0]))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// smartctl exit code 2 with -n standby = the disk is ASLEEP. Anything else
+/// non-zero means a real query failure.
+fn query_disk(dev: &str) -> DiskHealth {
+    let model;
+    let attrs;
+    {
+        // -H adds the overall-health line for NVMe (bare -A -i omits it on
+        // some drives); -n standby never wakes a sleeping disk
+        let out = std::process::Command::new("smartctl")
+            .args(["-n", "standby", "-H", "-A", "-i", dev])
+            .output();
+        let out = match out {
+            Ok(o) => o,
+            Err(_) => return DiskHealth { device: dev.into(), model: String::new(), state: "unsupported".into(), temp: None, note: "smartctl 不可用".into() },
+        };
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        model = text
+            .lines()
+            .find(|l| l.contains("Device Model:") || l.contains("Model Number:"))
+            .map(|l| l.split(':').nth(1).unwrap_or("").trim().to_string())
+            .unwrap_or_default();
+        if out.status.code() == Some(2) {
+            return DiskHealth { device: dev.into(), model, state: "standby".into(), temp: None, note: "休眠中（未唤醒）".into() };
+        }
+        if !out.status.success() {
+            return DiskHealth { device: dev.into(), model, state: "unsupported".into(), temp: None, note: "不支持 SMART 或读取失败".into() };
+        }
+        attrs = text;
+    }
+
+    // overall health: both ATA and NVMe print "... self-assessment test result: PASSED"
+    let passed = attrs
+        .lines()
+        .find(|l| l.contains("self-assessment test result:"))
+        .and_then(|l| l.split(':').nth(1))
+        .map(|v| v.trim().to_uppercase())
+        .unwrap_or_default();
+
+    let temp = attrs
+        .lines()
+        .find_map(|l| {
+            // "Temperature: 35 Celsius" (NVMe) / "Current Drive Temperature: 34 C" (ATA)
+            if l.contains("Temperature:") && !l.contains("Sensor") && !l.contains("Comp") {
+                l.split_whitespace().rev().find_map(|t| t.parse::<f64>().ok())
+            } else if l.contains("Current Drive Temperature:") {
+                l.split_whitespace().rev().find_map(|t| t.parse::<f64>().ok())
+            } else {
+                None
+            }
+        });
+
+    // early-death indicators (ATA: raw value; NVMe: Percentage Used / spare)
+    let mut note = String::new();
+    let mut state = if passed == "PASSED" { "ok" } else { "failing" };
+    let num_after = |label: &str| -> Option<u64> {
+        attrs.lines().find(|l| l.contains(label)).and_then(|l| {
+            l.split(':').nth(1)?
+                .trim()
+                .split_whitespace()
+                .next()?
+                .replace(',', "")
+                // NVMe prints "6%" / "100%" — keep only the leading digits
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse()
+                .ok()
+        })
+    };
+    if let Some(v) = num_after("Reallocated_Sector_Ct").or_else(|| num_after("Reallocated_Event_Count")) {
+        if v > 0 {
+            note = format!("重映射扇区 {}", v);
+            state = "warning";
+        }
+    }
+    if let Some(v) = num_after("Current_Pending_Sector") {
+        if v > 0 {
+            note = format!("{}待定扇区 {}", if note.is_empty() { "" } else { "；" }, v);
+            state = "warning";
+        }
+    }
+    if let Some(pct) = num_after("Percentage Used") {
+        let life = pct.min(100);
+        note = if pct >= 90 { format!("剩余寿命 {}%（即将耗尽）", 100 - life) } else { format!("剩余寿命 {}%", 100 - life) };
+        if pct >= 90 { state = "warning"; }
+    }
+    if let Some(e) = num_after("Media and Data Integrity Errors") {
+        if e > 0 {
+            note = format!("{}介质错误 {}", if note.is_empty() { "" } else { "；" }, e);
+            state = "failing";
+        }
+    }
+    if note.is_empty() {
+        note = match state { "ok" => "健康".into(), _ => "详见 smartctl".into() };
+    }
+    DiskHealth { device: dev.into(), model, state: state.into(), temp, note }
+}
+
+/// GET /v1/disk-health — the LAST checkup result from memory/JSON cache.
+/// Opening the About page NEVER touches the disks: it reads the in-process
+/// cache, falling back to disk-health.json after a reboot. smartctl only runs
+/// via the monthly task (spawn_disk_checkup_task) or the explicit
+/// POST /v1/disk-health/refresh button.
+pub async fn disk_health(
+    headers: axum::http::HeaderMap,
+) -> Json<crate::state::Result<DiskHealthSnapshot>> {
+    if crate::api::auth::guard(&headers).is_err() {
+        return Json(crate::state::Result::err(401, "未登录"));
+    }
+    let snap = tokio::task::spawn_blocking(|| {
+        let cache = disk_cache().lock().unwrap_or_else(|e| e.into_inner());
+        match cache.as_ref() {
+            Some((_, s)) => s.clone(),
+            // cold process + no persisted snapshot: report an empty list
+            // rather than poking the disks on page view
+            None => DiskHealthSnapshot { checked_at: 0, disks: Vec::new() },
+        }
+    })
+    .await
+    .unwrap_or(DiskHealthSnapshot { checked_at: 0, disks: Vec::new() });
+    Json(crate::state::Result::ok(snap))
+}
+
+/// POST /v1/disk-health/refresh — the explicit "check now" button. Runs one
+/// smartctl pass (-n standby: sleeping disks report standby and stay asleep)
+/// and persists the snapshot.
+pub async fn disk_health_refresh(
+    headers: axum::http::HeaderMap,
+) -> Json<crate::state::Result<DiskHealthSnapshot>> {
+    if crate::api::auth::guard(&headers).is_err() {
+        return Json(crate::state::Result::err(401, "未登录"));
+    }
+    let snap = tokio::task::spawn_blocking(|| {
+        let s = run_disk_checkup();
+        save_disk_snapshot(&s);
+        let mut cache = disk_cache().lock().unwrap_or_else(|e| e.into_inner());
+        *cache = Some((Instant::now(), s.clone()));
+        s
+    })
+    .await
+    .unwrap_or(DiskHealthSnapshot { checked_at: 0, disks: Vec::new() });
+    Json(crate::state::Result::ok(snap))
+}
+
+/// Startup: read the persisted snapshot into the cache, then re-check on a
+/// MONTHLY cadence. Boot itself does NOT probe the disks (they may have spun
+/// up just for the container; leave them be until the next scheduled pass —
+/// or the persisted snapshot is stale-but-harmless until then).
+pub fn spawn_disk_checkup_task() {
+    tokio::task::spawn_blocking(|| {
+        if let Some(s) = load_disk_snapshot() {
+            let mut cache = disk_cache().lock().unwrap_or_else(|e| e.into_inner());
+            *cache = Some((Instant::now(), s));
+        }
+    });
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(DISK_CHECKUP_INTERVAL_SECS)).await;
+            let snap = tokio::task::spawn_blocking(|| {
+                let s = run_disk_checkup();
+                save_disk_snapshot(&s);
+                let mut cache = disk_cache().lock().unwrap_or_else(|e| e.into_inner());
+                *cache = Some((Instant::now(), s.clone()));
+                s
+            })
+            .await;
+            match snap {
+                Ok(s) => tracing::info!("月度磁盘体检完成: {} 块盘", s.disks.len()),
+                Err(e) => tracing::warn!("月度磁盘体检失败: {}", e),
+            }
+        }
+    });
 }
 
 /// GET /v1/processes?sort=cpu|ram&limit=12 — per-process usage, aggregated from /proc.

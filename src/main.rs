@@ -47,6 +47,9 @@ async fn main() {
     // trees, `nas` SMB account (persisted in the samba volume), 30-day trash
     rustasa::service::shares::bootstrap_permissions();
     let _ = tokio::task::spawn_blocking(rustasa::api::file::clean_old_trash);
+    // monthly disk checkup: load last snapshot, re-probe SMART every 30 days.
+    // Page views NEVER touch the disks — they only ever read the cache.
+    rustasa::api::monitor::spawn_disk_checkup_task();
     // re-arm trash purge every 24h (startup run alone would let bins grow
     // forever on always-on machines)
     tokio::spawn(async {

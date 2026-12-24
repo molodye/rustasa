@@ -32,6 +32,11 @@ RUN cargo build --release --locked || cargo build --release
 # "GLIBC_2.xx not found". Same-release builder+runtime keeps them in step.
 FROM debian:trixie-slim
 
+# Debian slim images ship no locales: perl (samba/apache2 package config
+# scripts) prints a "Setting locale failed" warning for every package.
+# A fixed UTF-8 locale silences that build-time noise; nothing else needs it.
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+
 # Image metadata: VERSION is injected by CI at build time — the git tag
 # (e.g. v0.10.2) on tag builds, 'latest' on branch builds — so
 # `docker inspect ghcr.io/molodye/rustasa:v0.10.2` shows which release built this image.
@@ -47,6 +52,7 @@ RUN echo '#!/bin/sh\nexit 101' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/pol
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     samba samba-common-bin samba-vfs-modules \
     apache2 apache2-utils \
+    smartmontools \
     openssh-client sshpass ca-certificates docker.io \
  && rm -f /usr/sbin/policy-rc.d \
  && rm -rf /var/lib/apt/lists/* \
