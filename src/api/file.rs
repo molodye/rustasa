@@ -333,18 +333,55 @@ pub async fn download(Query(q): Query<ListReq>) -> axum::response::Response {
             let _ = tokio::fs::remove_file(&cleaner).await;
         });
         let stream = tokio_util::io::ReaderStream::new(file);
+        // zip 分支同样走 RFC 6266/5987 双槽位 — 目录名可能是中文/含空格
+        let ascii_safe: String = fname.chars()
+            .map(|c| if c.is_ascii() && !c.is_control() { c.to_string() } else { "_".to_string() })
+            .collect();
+        let encoded: String = fname.bytes().map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b' ') {
+                (b as char).to_string()
+            } else {
+                format!("%{:02X}", b)
+            }
+        }).collect();
         return axum::response::Response::builder()
             .status(200)
             .header("Content-Type", "application/zip")
-            .header("Content-Disposition", format!("attachment; filename=\"{}\"", fname))
+            .header("Content-Disposition",
+                format!("attachment; filename=\"{}\"; filename*=UTF-8''{}", ascii_safe, encoded))
             .body(axum::body::Body::from_stream(stream))
             .unwrap();
     }
+    // File → stream AS-IS (v0.11.3): original bytes, no zip wrapping. The
+    // filename carries the real extension so browsers save it natively.
+    let fname = path.file_name().map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".to_string());
+    let fname: String = fname
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"' && *c != '\\')
+        .collect();
+    let fname = if fname.is_empty() { "file".to_string() } else { fname };
+    // RFC 6266: filename= must be pure ASCII (non-ASCII bytes there make http
+    // reject the header and the worker panics on unwrap). RFC 5987 filename*
+    // carries the real UTF-8 name percent-encoded; every modern browser uses it.
+    let ascii_safe: String = fname.chars()
+        .map(|c| if c.is_ascii() && !c.is_control() { c.to_string() } else { "_".to_string() })
+        .collect();
+    let ascii_safe = if ascii_safe.is_empty() { "file".to_string() } else { ascii_safe };
+    let encoded: String = fname.bytes().map(|b| {
+        if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b' ') {
+            (b as char).to_string()
+        } else {
+            format!("%{:02X}", b)
+        }
+    }).collect();
     match tokio::fs::File::open(&path).await {
         Ok(f) => {
             let stream = tokio_util::io::ReaderStream::new(f);
             axum::response::Response::builder()
                 .header("Content-Type", "application/octet-stream")
+                .header("Content-Disposition",
+                    format!("attachment; filename=\"{}\"; filename*=UTF-8''{}", ascii_safe, encoded))
                 .body(axum::body::Body::from_stream(stream)).unwrap()
         }
         Err(e) => axum::response::Response::builder()

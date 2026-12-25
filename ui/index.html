@@ -44,23 +44,100 @@
 }
 :root[data-theme="light"]{
   color-scheme:light;
-  --primary:#3e5fb5;--on-primary:#ffffff;--primary-container:#d9e2ff;--on-primary-container:#001945;
-  --secondary:#575e71;--on-secondary:#ffffff;--secondary-container:#dbe2f9;--on-secondary-container:#141b2c;
-  --tertiary:#7a5c10;--on-tertiary:#ffffff;--tertiary-container:#ffdf9a;--on-tertiary-container:#261a00;
-  --error:#ba1a1a;--on-error:#ffffff;--error-container:#ffdad6;--on-error-container:#410002;
-  --success:#1d6d40;--on-success:#ffffff;--success-container:#a9f1c4;--on-success-container:#00210f;
-  --warning:#8a5300;--on-warning:#ffffff;
-  --surface-dim:#eef0f6;--surface:#fbfaff;
-  --sc-lowest:#ffffff;--sc-low:#f2f3fa;--sc:#eef0f7;--sc-high:#e7e9f1;--sc-highest:#e1e3ec;
-  --on-surface:#1a1b21;--on-surface-variant:#45464f;
-  --outline:#757680;--outline-variant:#c6c5d1;
-  --inverse-surface:#2f3036;--inverse-on-surface:#f1f0f7;
-  --elev-1:0 1px 3px rgba(30,35,60,.12),0 1px 2px rgba(30,35,60,.08);
-  --elev-2:0 3px 10px rgba(30,35,60,.14),0 1px 4px rgba(30,35,60,.10);
-  --elev-3:0 12px 34px rgba(30,35,60,.18),0 4px 10px rgba(30,35,60,.10);
-  --state:rgba(26,27,33,.07);--state-strong:rgba(26,27,33,.12);
-  --scrim:rgba(0,0,0,.4);
+  /* v0.11.3 精修: 表面不再纯白(tone 94~97), 全组染低饱和青灰, 对比靠 on-surface 拉开 */
+  --primary:#3D6B66;--on-primary:#FFFFFF;--primary-container:#C3F2EC;--on-primary-container:#00201E;
+  --secondary:#4A635F;--on-secondary:#FFFFFF;--secondary-container:#CCE8E3;--on-secondary-container:#06201C;
+  --tertiary:#5B6E17;--on-tertiary:#FFFFFF;--tertiary-container:#DCF6B4;--on-tertiary-container:#1A2000;
+  --error:#BA1A1A;--on-error:#FFFFFF;--error-container:#FFDAD6;--on-error-container:#410002;
+  --success:#1D6D40;--on-success:#FFFFFF;--success-container:#A9F1C4;--on-success-container:#00210F;
+  --warning:#8A5300;--on-warning:#FFFFFF;
+  --surface-dim:#DCE4E2;--surface:#F2F7F5;
+  --sc-lowest:#FDFEFD;--sc-low:#EDF4F2;--sc:#E7EFED;--sc-high:#DFE8E5;--sc-highest:#D7E1DE;
+  --on-surface:#171D1C;--on-surface-variant:#3F4947;
+  --outline:#6F7977;--outline-variant:#BEC9C6;
+  --inverse-surface:#2B3532;--inverse-on-surface:#EDF4F1;
+  --elev-1:0 1px 3px rgba(20,50,46,.10),0 1px 2px rgba(20,50,46,.06);
+  --elev-2:0 3px 10px rgba(20,50,46,.12),0 1px 4px rgba(20,50,46,.08);
+  --elev-3:0 12px 34px rgba(20,50,46,.16),0 4px 10px rgba(20,50,46,.08);
+  --state:rgba(23,29,28,.06);--state-strong:rgba(23,29,28,.11);
+  --scrim:rgba(0,0,0,.35);
+  /* === MD3 联动扩展(亮色) === */
+  --surface-tint:rgba(61,107,102,.035);
+  --focus-ring:rgba(61,107,102,.30);
+  --hover-primary:rgba(61,107,102,.10);
+  --ripple:rgba(61,107,102,.14);
+  --switch-on:#3D6B66;--switch-on-surface:#FFFFFF;
+  --scrollbar:#C9D4D1;--scrollbar-hover:#AEBDB9;
+  --sel-bg:rgba(61,107,102,.12);
+  --code-bg:#EDF3F1;
+  --t-img:#2E8C74;--t-video:#8C5FC9;--t-audio:#B87A2E;--t-zip:#B89A2E;--t-doc:#6E8A94;--t-pdf:#C96A6A;--t-sheet:#2E96A8;--t-slide:#C96A9A;
+  --brand-blue:#2E8CA0;
 }
+/* ===== 第三主题: 雾松石 teal (seed #82A8A2, 用户选定) ===== */
+:root[data-theme="teal"]{
+  color-scheme:dark;
+  --primary:#82A8A2;--on-primary:#10201E;--primary-container:#31534E;--on-primary-container:#AECBC6;
+  --secondary:#AEBCB6;--on-secondary:#1C2A27;--secondary-container:#3A4A46;--on-secondary-container:#C9D8D3;
+  --tertiary:#C9B98F;--on-tertiary:#332B0F;--tertiary-container:#4C4422;--on-tertiary-container:#E5D9B4;
+  --error:#F2B8B5;--on-error:#601410;--error-container:#8C1D18;--on-error-container:#F9DEDC;
+  --success:#8CCBA4;--on-success:#0A2916;--success-container:#215538;--on-success-container:#B4EDC7;
+  --warning:#EFBD75;--on-warning:#452C05;
+  --surface-dim:#121918;--surface:#171E1D;
+  --sc-lowest:#0F1413;--sc-low:#1E2625;--sc:#222A29;--sc-high:#2D3534;--sc-highest:#394140;
+  --on-surface:#DEE4E2;--on-surface-variant:#B2BCB9;
+  --outline:#869090;--outline-variant:#4A5452;
+  --inverse-surface:#DEE4E2;--inverse-on-surface:#2B332F;
+  --elev-1:0 1px 3px rgba(0,0,0,.38),0 1px 2px rgba(0,0,0,.28);
+  --elev-2:0 3px 10px rgba(0,0,0,.40),0 1px 4px rgba(0,0,0,.28);
+  --elev-3:0 12px 34px rgba(0,0,0,.48),0 4px 10px rgba(0,0,0,.30);
+  --state:rgba(222,228,226,.08);--state-strong:rgba(222,228,226,.13);
+  --scrim:rgba(0,0,0,.52);
+  /* === MD3 联动扩展(teal): 雾青交互件 === */
+  --surface-tint:rgba(130,168,162,.06);
+  --focus-ring:rgba(130,168,162,.38);
+  --hover-primary:rgba(130,168,162,.13);
+  --ripple:rgba(130,168,162,.17);
+  --switch-on:#82A8A2;--switch-on-surface:#10201E;
+  --scrollbar:#2D3534;--scrollbar-hover:#4A5452;
+  --sel-bg:rgba(130,168,162,.15);
+  --code-bg:#121817;
+  --t-img:#7FB8A8;--t-video:#9C8FC4;--t-audio:#C4A072;--t-zip:#C2B078;--t-doc:#93A8A4;--t-pdf:#C98F8F;--t-sheet:#6FA9AE;--t-slide:#BF93AE;
+  --brand-blue:#7FB5AE;
+}
+/* 暗主题 fallback: 组件层 token(值=原视觉, 零变化) */
+:root[data-theme="dark"]{
+  --surface-tint:transparent;
+  --focus-ring:rgba(165,197,255,.35);
+  --hover-primary:rgba(165,197,255,.12);
+  --ripple:rgba(165,197,255,.16);
+  --switch-on:#a5c5ff;--switch-on-surface:#003061;
+  --scrollbar:#343743;--scrollbar-hover:#45485A;
+  --sel-bg:rgba(165,197,255,.14);
+  --code-bg:#000000;
+}
+/* ===== MD3 主题联动组件层（v0.11.3） ===== */
+/* elevation 表面染色: 浮起的面带一层主题色 tint(MD3 surface tint) */
+#topbar,#rail,#main{position:relative}
+#topbar::after,#rail::after,#main::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(var(--surface-tint),var(--surface-tint));opacity:.9}
+/* 键盘导航 focus 可见性 */
+.btn:focus-visible,.rail-item:focus-visible,input:focus-visible,.ibtn:focus-visible{
+  outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:var(--sh-md)}
+/* 滚动条随主题 */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:6px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--scrollbar-hover);background-clip:content-box;border:2px solid transparent}
+/* 文本选区 */
+::selection{background:var(--sel-bg)}
+/* 磁贴/行选中态: 主色染底 */
+.tile.selected{background:var(--sel-bg)}
+.list-row.selected{background:var(--sel-bg)}
+/* tonal 按钮 hover 主色层 */
+.btn.tonal:hover{background:var(--hover-primary)}
+/* 终端容器随主题 */
+#term-out{background:var(--code-bg)}
+.term-wrap{background:var(--code-bg)}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{
@@ -682,13 +759,17 @@ function toast(msg,type){
 (function(){
   var saved=null;
   try{saved=localStorage.getItem('rustasa-theme')}catch(e){}
-  if(saved==='light'||saved==='dark')document.documentElement.dataset.theme=saved;
+  if(['dark','light','teal'].indexOf(saved)>=0)document.documentElement.dataset.theme=saved;
+  // 三主题循环: dark → light → teal
+  var ICON={dark:'i-light',light:'i-dark',teal:'i-dark'};
   var sync=function(){
     var cur=document.documentElement.dataset.theme;
     $('#theme-btn').innerHTML=icoSvg(cur==='dark'?'i-light':'i-dark');
+    $('#theme-btn').title='主题：'+({dark:'暗',light:'亮',teal:'青'})[cur];
   };
   $('#theme-btn').onclick=function(){
-    var next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    var cur=document.documentElement.dataset.theme;
+    var next=cur==='dark'?'light':(cur==='light'?'teal':'dark');
     document.documentElement.dataset.theme=next;
     try{localStorage.setItem('rustasa-theme',next)}catch(e){}
     sync();
@@ -1120,7 +1201,7 @@ function openRowMenu(e,path,isdir,name,zone){
     m.style.left=x+'px';m.style.top=y+'px';
     return;
   }
-  m.appendChild(mi(icoSvg('i-download'),isdir?'下载 zip':'下载',false,function(){downloadFile(path,isdir)}));
+  m.appendChild(mi(icoSvg('i-download'),'下载',false,function(){downloadFile(path,isdir)}));
   m.appendChild(mi(icoSvg('i-copy'),'拷贝路径',false,function(){copyText(path)}));
   if(writable){
     m.appendChild(mi(icoSvg('i-edit'),'重命名',false,function(){renameModal(path,name)}));
