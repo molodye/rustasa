@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # 文档/样板间/截图不触发镜像构建 — 只有代码与构建配置变更才跑
+    paths-ignore:
+      - '**.md'
+      - 'preview_index.html'
+      - '**.png'
+      - 'LICENSE'
+      - '.gitignore'
   workflow_dispatch:
 
 permissions:
@@ -55,7 +62,8 @@ jobs:
 
       # Smoke test: the binary must actually RUN on each arch (catches
       # GLIBC mismatches between builder and runtime before pushing).
-      - name: Smoke test (amd64 + arm64 native/qemu)
+      - name: Smoke test (amd64 + arm64 + riscv64)
         run: |
           docker run --rm --platform linux/amd64 ghcr.io/molodye/rustasa:${{ github.sha }} rustasa version
           docker run --rm --platform linux/arm64 ghcr.io/molodye/rustasa:${{ github.sha }} rustasa version
+          docker run --rm --platform linux/riscv64 ghcr.io/molodye/rustasa:${{ github.sha }} rustasa version
