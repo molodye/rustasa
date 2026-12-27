@@ -6,6 +6,7 @@
 **功能一览**：文件管理 · SMB/WebDAV 共享 · Docker 容器面板 · 宿主机软件管理 · SSH 网页终端 · 温度/CPU/内存/磁盘监控 · 通知中心 · 单用户账号体系
 
 **当前版本：v0.11.3** —— 新增第三主题「晨空粉蓝」（seed `#ADD8E6`，天蓝白表面 + 深海蓝主色）、磁盘健康移入存储弹层、可编辑区移入文件页、亮主题 MD3 精修；文件下载改原格式直下（文件夹仍 zip）。详细变更见 `RELEASE_NOTES_v0.11.md` 顶部。
+![界面展示](界面展示.png)
 
 ## 目录
 
@@ -96,9 +97,6 @@ docker exec -it rustasa rustasa reset-password
 - 零框架 / 零图表库 / 零图标字体：纯 CSS Design Tokens + 内联 SVG symbols
 - 桌面优先轻量裁剪：macOS 式顶栏 + 88px Navigation Rail + 沉浸式画布
 
-![界面展示](界面展示.png)
-
-一款为家用/小型 NAS 打造的轻量管理面板：文件管理、SMB/WebDAV 共享、Docker 容器、宿主软件管理、监控告警，一个容器全部搞定。单二进制 Rust 实现，零外部依赖，老设备也能流畅跑。
 
 ## 🖥 在线样板间
 
