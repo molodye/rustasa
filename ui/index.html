@@ -73,36 +73,39 @@
   --t-img:#2E8C74;--t-video:#8C5FC9;--t-audio:#B87A2E;--t-zip:#B89A2E;--t-doc:#6E8A94;--t-pdf:#C96A6A;--t-sheet:#2E96A8;--t-slide:#C96A9A;
   --brand-blue:#2E8CA0;
 }
-/* ===== 第三主题: 雾松石 teal (seed #82A8A2, 用户选定) ===== */
+/* ===== 第三主题「晨空粉蓝」: seed #ADD8E6, MD3 浅色推导(表面天蓝白, 主色深海蓝) ===== */
 :root[data-theme="teal"]{
-  color-scheme:dark;
-  --primary:#82A8A2;--on-primary:#10201E;--primary-container:#31534E;--on-primary-container:#AECBC6;
-  --secondary:#AEBCB6;--on-secondary:#1C2A27;--secondary-container:#3A4A46;--on-secondary-container:#C9D8D3;
-  --tertiary:#C9B98F;--on-tertiary:#332B0F;--tertiary-container:#4C4422;--on-tertiary-container:#E5D9B4;
-  --error:#F2B8B5;--on-error:#601410;--error-container:#8C1D18;--on-error-container:#F9DEDC;
-  --success:#8CCBA4;--on-success:#0A2916;--success-container:#215538;--on-success-container:#B4EDC7;
-  --warning:#EFBD75;--on-warning:#452C05;
-  --surface-dim:#121918;--surface:#171E1D;
-  --sc-lowest:#0F1413;--sc-low:#1E2625;--sc:#222A29;--sc-high:#2D3534;--sc-highest:#394140;
-  --on-surface:#DEE4E2;--on-surface-variant:#B2BCB9;
-  --outline:#869090;--outline-variant:#4A5452;
-  --inverse-surface:#DEE4E2;--inverse-on-surface:#2B332F;
-  --elev-1:0 1px 3px rgba(0,0,0,.38),0 1px 2px rgba(0,0,0,.28);
-  --elev-2:0 3px 10px rgba(0,0,0,.40),0 1px 4px rgba(0,0,0,.28);
-  --elev-3:0 12px 34px rgba(0,0,0,.48),0 4px 10px rgba(0,0,0,.30);
-  --state:rgba(222,228,226,.08);--state-strong:rgba(222,228,226,.13);
-  --scrim:rgba(0,0,0,.52);
-  /* === MD3 联动扩展(teal): 雾青交互件 === */
-  --surface-tint:rgba(130,168,162,.06);
-  --focus-ring:rgba(130,168,162,.38);
-  --hover-primary:rgba(130,168,162,.13);
-  --ripple:rgba(130,168,162,.17);
-  --switch-on:#82A8A2;--switch-on-surface:#10201E;
-  --scrollbar:#2D3534;--scrollbar-hover:#4A5452;
-  --sel-bg:rgba(130,168,162,.15);
-  --code-bg:#121817;
-  --t-img:#7FB8A8;--t-video:#9C8FC4;--t-audio:#C4A072;--t-zip:#C2B078;--t-doc:#93A8A4;--t-pdf:#C98F8F;--t-sheet:#6FA9AE;--t-slide:#BF93AE;
-  --brand-blue:#7FB5AE;
+  color-scheme:light;
+  /* 晨空粉蓝(浅色): seed #ADD8E6 H195 — MD3 浅色主题: 主色=seed色相 tone40, 表面=tone95~98 天蓝白 */
+  --primary:#2F5A6E;--on-primary:#FFFFFF;--primary-container:#C4E3EF;--on-primary-container:#0A2029;
+  --secondary:#4A626E;--on-secondary:#FFFFFF;--secondary-container:#D2E3EA;--on-secondary-container:#07202A;
+  --tertiary:#705C2A;--on-tertiary:#FFFFFF;--tertiary-container:#E9DBA8;--on-tertiary-container:#231B00;
+  --error:#BA1A1A;--on-error:#FFFFFF;--error-container:#FFDAD6;--on-error-container:#410002;
+  --success:#1D6D40;--on-success:#FFFFFF;--success-container:#A9F1C4;--on-success-container:#00210F;
+  --warning:#8A5300;--on-warning:#FFFFFF;
+  /* 表面: 天蓝白五级(tone 95~98, H195 染色) — 晨空透气感 */
+  --surface-dim:#D7E3E9;--surface:#F4F8FA;
+  --sc-lowest:#FBFDFE;--sc-low:#EFF5F8;--sc:#E9F1F5;--sc-high:#E1EBF0;--sc-highest:#D9E5EB;
+  --on-surface:#171E22;--on-surface-variant:#3F4A51;
+  --outline:#6B7880;--outline-variant:#BFC9CF;
+  --inverse-surface:#2B363B;--inverse-on-surface:#EDF4F7;
+  --elev-1:0 1px 3px rgba(30,60,75,.10),0 1px 2px rgba(30,60,75,.06);
+  --elev-2:0 3px 10px rgba(30,60,75,.12),0 1px 4px rgba(30,60,75,.08);
+  --elev-3:0 12px 34px rgba(30,60,75,.16),0 4px 10px rgba(30,60,75,.08);
+  --state:rgba(23,30,34,.06);--state-strong:rgba(23,30,34,.11);
+  --scrim:rgba(0,0,0,.35);
+  /* === MD3 联动扩展(晨空粉蓝交互件) === */
+  --surface-tint:rgba(75,120,140,.035);
+  --focus-ring:rgba(47,90,110,.30);
+  --hover-primary:rgba(47,90,110,.10);
+  --ripple:rgba(47,90,110,.14);
+  --switch-on:#2F5A6E;--switch-on-surface:#FFFFFF;
+  --scrollbar:#C8D6DC;--scrollbar-hover:#AFC1C9;
+  --sel-bg:rgba(47,90,110,.12);
+  --code-bg:#EDF3F6;
+  /* 文件类型色环: 粉蓝锚定, 浅面用深色保可读 */
+  --t-img:#2E7E96;--t-video:#7A52C4;--t-audio:#A8682A;--t-zip:#96802A;--t-doc:#52708A;--t-pdf:#B85A5A;--t-sheet:#2A8496;--t-slide:#B85A8A;
+  --brand-blue:#4A8CA8;
 }
 /* 暗主题 fallback: 组件层 token(值=原视觉, 零变化) */
 :root[data-theme="dark"]{
@@ -468,6 +471,33 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 .about-grid .ag-k{width:118px;color:var(--on-surface-variant);font-weight:600;flex-shrink:0}
 .about-grid a{color:var(--primary);text-decoration:none}
 .about-grid a:hover{text-decoration:underline}
+
+/* ===== 磁盘健康(存储弹层) + 可编辑区(文件页) v0.11.3 ===== */
+.dh-head{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--outline-variant)}
+.dh-title{font-size:var(--fs-label-lg);font-weight:600;color:var(--on-surface-variant)}
+.dh-sub{font-size:var(--fs-label-md);color:var(--on-surface-variant);margin:2px 0 8px}
+.dh-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:var(--sh-md);background:var(--sc)}
+.dh-row+.dh-row{margin-top:6px}
+.dh-ico{color:var(--primary);flex-shrink:0}
+.dh-main{flex:1;min-width:0}
+.dh-name{font-size:var(--fs-body-md);font-weight:500}
+.dh-model{color:var(--on-surface-variant);font-weight:400;font-size:var(--fs-label-lg)}
+.dh-note{font-size:var(--fs-label-md);color:var(--on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-temp{font-size:var(--fs-label-lg);color:var(--on-surface-variant)}
+.dh-chip{font-size:11px;font-weight:600;padding:3px 10px;border-radius:var(--sh-full);flex-shrink:0;white-space:nowrap}
+.dh-chip.ok{background:var(--success-container);color:var(--on-success-container)}
+.dh-chip.std{background:var(--sc-high);color:var(--on-surface-variant)}
+.dh-chip.warn{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+.dh-chip.fail{background:var(--error-container);color:var(--on-error-container)}
+#ez-chip{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 13px;border-radius:var(--sh-full);border:1px solid var(--outline-variant);background:transparent;color:var(--on-surface-variant);font-size:var(--fs-label-lg);cursor:pointer;transition:.14s}
+#ez-chip:hover{background:var(--state);color:var(--on-surface)}
+.pm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--sc);border:1px solid var(--outline-variant);border-radius:var(--sh-md);padding:8px 12px;margin-bottom:6px}
+.pm-row code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--fs-body-md)}
+.pm-tag{font-size:10px;color:var(--on-surface-variant);background:var(--sc-high);border-radius:var(--sh-full);padding:2px 8px;white-space:nowrap}
+.pm-intro{font-size:var(--fs-body-md);color:var(--on-surface-variant);margin-bottom:12px;line-height:1.5}
+.pm-add{display:flex;gap:8px;margin-top:12px}
+.pm-add input{flex:1;background:var(--sc);border:1px solid var(--outline-variant);border-radius:var(--sh-md);padding:9px 12px;color:var(--on-surface);font-size:var(--fs-body-md)}
+.pm-note{font-size:var(--fs-label-lg);color:var(--on-surface-variant);margin-top:10px}
 </style>
 </head>
 <body>
@@ -562,6 +592,9 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
       <div class="pop-pane hidden" data-p="disk" id="pop-disk">
         <div class="pop-title">存储<span class="ph-r" id="pop-disk-n">--</span></div>
         <div id="pop-disk-list"></div>
+        <div class="dh-head"><span class="dh-title">SMART 磁盘健康</span><button class="btn text" onclick="refreshDiskHealth(event)" title="立即读一次 SMART（休眠中的盘不会被唤醒）"><svg class="ico"><use href="#i-refresh"/></svg>体检</button></div>
+        <div class="dh-sub" id="disk-checked-at">尚未体检</div>
+        <div id="disk-health-list"></div>
       </div>
       <div class="pop-pane hidden" data-p="net" id="pop-net">
         <div class="pop-title">网络速率<span class="ph-r">5s 采样</span></div>
@@ -589,6 +622,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
     <!-- 文件 -->
     <div class="view active" id="view-files">
       <div id="file-head"><span id="file-count"></span>
+        <button id="ez-chip" onclick="openPolicyModal()" title="系统区写入白名单"><span>✏️</span>可编辑区</button>
         <div id="view-toggle">
           <button class="vt on" data-v="grid" title="平铺视图"><svg class="ico"><use href="#i-grid"/></svg></button>
           <button class="vt" data-v="list" title="列表视图"><svg class="ico"><use href="#i-list"/></svg></button>
@@ -656,29 +690,7 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
         <div class="about-desc">轻量 NAS 管理面板 · 单二进制 Rust</div>
         <div id="about-loading" class="muted" style="font-size:var(--fs-label-lg);margin-top:14px">加载中...</div>
         <div id="about-table" class="about-grid hidden"></div>
-        <div id="about-disk" class="hidden" style="margin-top:22px;text-align:left;background:var(--sc-low);border-radius:var(--sh-lg);padding:14px 16px">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
-            <strong style="font-size:var(--fs-body-lg)">💾 磁盘健康</strong>
-            <button class="btn text" onclick="refreshDiskHealth()" title="立即读一次 SMART（休眠中的盘不会被唤醒）"><svg class="ico"><use href="#i-refresh"/></svg>体检</button>
-          </div>
-          <p class="muted" style="font-size:var(--fs-label-lg);margin:0 0 4px"><span id="disk-checked-at">尚未体检</span> · 启动后每 30 天自动体检一次，平时不访问硬盘</p>
-          <div id="disk-health-list" style="display:flex;flex-direction:column;gap:6px"></div>
-        </div>
-        <div id="about-policy" class="hidden" style="margin-top:22px;text-align:left;background:var(--sc-low);border-radius:var(--sh-lg);padding:14px 16px">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-            <strong style="font-size:var(--fs-body-lg)">🔓 可编辑区（系统区白名单）</strong>
-            <span class="muted" style="font-size:var(--fs-label-lg)">系统区默认只读；加入此清单的路径可写可删</span>
-          </div>
-          <div id="policy-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
-          <div style="display:flex;gap:8px;align-items:center">
-            <input id="policy-path" placeholder="/etc/samba" style="flex:1;background:var(--sc-high);border:1px solid var(--outline-variant);border-radius:var(--sh-md);padding:8px 12px;color:var(--on-surface);font-size:var(--fs-body-md)">
-            <button class="btn tonal" onclick="policyAdd()">加入</button>
-          </div>
-          <p class="muted" style="font-size:var(--fs-label-lg);margin-top:8px">⚠️ 密码/密钥类文件（shadow、.ssh、*.key）永远受保护，不受此清单影响</p>
-        </div>
-      </div>
-    </div>
-  </div></div>
+</div>
 </div>
 
 <!-- ===== 认证门屏（首启初始化 / 登录）—— 默认显示，加载确认后再放行，避免主界面裸奔 ===== -->
@@ -765,7 +777,7 @@ function toast(msg,type){
   var sync=function(){
     var cur=document.documentElement.dataset.theme;
     $('#theme-btn').innerHTML=icoSvg(cur==='dark'?'i-light':'i-dark');
-    $('#theme-btn').title='主题：'+({dark:'暗',light:'亮',teal:'青'})[cur];
+    $('#theme-btn').title='主题：'+({dark:'暗',light:'亮',teal:'蓝'})[cur];
   };
   $('#theme-btn').onclick=function(){
     var cur=document.documentElement.dataset.theme;
@@ -1603,6 +1615,7 @@ function renderPop(){
     refreshPopProcs('ram');
   }else if(popKind==='disk'){
     renderDiskPop(d.disk||[]);
+    loadDiskHealth();
   }else if(popKind==='net'&&d.net){
     $('#pop-net-down').textContent='↓ '+fmtRate(d.net.rx_kbs||0);
     $('#pop-net-up').textContent='↑ '+fmtRate(d.net.tx_kbs||0);
@@ -1720,10 +1733,6 @@ function loadAbout(){
     rows+=agRow('项目主页','<a href="'+esc(a.homepage||'https://github.com/molodye/rustasa')+'" target="_blank" rel="noopener">'+esc(a.homepage||'https://github.com/molodye/rustasa')+'</a>');
     $('#about-table').innerHTML=rows;
     $('#about-table').classList.remove('hidden');
-    $('#about-policy').classList.remove('hidden');
-    $('#about-disk').classList.remove('hidden');
-    renderPolicy();
-    loadDiskHealth();
   }).catch(function(e){
     $('#about-loading').textContent='加载失败：'+e.message;
   });
@@ -1731,32 +1740,28 @@ function loadAbout(){
 /* ===== 磁盘健康（关于本机卡片）=====
    打开页面只读缓存（内存/JSON），绝不访问硬盘。
    SMART 体检：启动后每 30 天自动一次；「体检」按钮手动触发。 */
+function dhRender(snap){
+  var box=$('#disk-health-list');if(!box)return;
+  $('#disk-checked-at').textContent=snap.checked_at
+    ?'上次体检 '+new Date(snap.checked_at*1000).toLocaleString()
+    :'尚未体检（每 30 天自动一次，或点「体检」）';
+  var map={ok:['健康','ok'],standby:['休眠','std'],warning:['警告','warn'],failing:['故障','fail'],unsupported:['不支持','std']};
+  var html='';
+  (snap.disks||[]).forEach(function(d){
+    var st=map[d.state]||[d.state,'std'];
+    html+='<div class="dh-row">'+
+      '<svg class="ico dh-ico"><use href="#i-disk"/></svg>'+
+      '<div class="dh-main"><div class="dh-name">'+esc(d.device)+(d.model?' <span class="dh-model">'+esc(d.model)+'</span>':'')+'</div>'+
+      '<div class="dh-note">'+esc(d.note||'')+'</div></div>'+
+      (d.temp!=null?'<span class="dh-temp">'+d.temp.toFixed(0)+'°C</span>':'')+
+      '<span class="dh-chip '+st[1]+'">'+st[0]+'</span></div>';
+  });
+  box.innerHTML=html||'<span class="muted">暂无体检数据——点上方「体检」立即读一次 SMART</span>';
+}
 function loadDiskHealth(){
-  var box=$('#disk-health-list');
-  if(!box)return;
-  box.innerHTML='<span class="muted">读取上次体检结果…</span>';
-  api('/v1/disk-health').then(function(snap){
-    $('#disk-checked-at').textContent=snap.checked_at
-      ?'上次体检：'+new Date(snap.checked_at*1000).toLocaleString()
-      :'尚未体检（启动后每 30 天自动一次，或点右侧「体检」）';
-    box.innerHTML='';
-    if(!snap.disks||!snap.disks.length){
-      box.innerHTML='<span class="muted">暂无体检数据'+(snap.checked_at?'':'（尚未体检）')+'——点「体检」立即读一次 SMART（休眠的盘不会被唤醒）</span>';
-      return
-    }
-    snap.disks.forEach(function(d){
-      var row=document.createElement('div');
-      row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--sc-high);border-radius:var(--sh-md);padding:8px 12px;margin-top:6px';
-      var dotColor={ok:'var(--primary)',standby:'var(--outline-variant)',warning:'var(--tertiary,#b69121)',failing:'var(--error,#b3261e)'}[d.state]||'var(--outline-variant)';
-      var dotText={ok:'健康',standby:'休眠',warning:'警告',failing:'故障',unsupported:'不支持'}[d.state]||d.state;
-      row.innerHTML='<span style="font-family:monospace;font-size:var(--fs-body-md)">'+esc(d.device)+(d.model?' · '+esc(d.model):'')+
-        (d.temp!=null?' · <b>'+d.temp+'°C</b>':'')+
-        '<br><span class="muted" style="font-size:var(--fs-label-lg)">'+esc(d.note)+'</span></span>'+
-        '<span style="white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+dotColor+';margin-right:5px"></span>'+dotText+'</span>';
-      box.appendChild(row);
-    });
-  }).catch(function(e){
-    box.innerHTML='<span class="muted">读取失败：'+esc(e.message)+'</span>';
+  var box=$('#disk-health-list');if(!box)return;
+  api('/v1/disk-health').then(dhRender).catch(function(e){
+    var b=$('#disk-health-list');if(b)b.innerHTML='<span class="muted">读取失败：'+esc(e.message)+'</span>';
   });
 }
 function refreshDiskHealth(){
@@ -1776,31 +1781,35 @@ function refreshDiskHealth(){
 const POLICY_DEFAULTS=['/etc/apt/sources.list.d','/etc/apt/sources.list'];
 function renderPolicy(){
   api('/v1/file/policy').then(function(list){
-    var box=$('#policy-list');box.innerHTML='';
+    var box=$('#policy-list');if(!box)return;
+    box.innerHTML='';
     (list||[]).forEach(function(p){
-      var isDefault=POLICY_DEFAULTS.indexOf(p)>=0;
-      var row=document.createElement('div');
-      row.style.cssText='display:flex;align-items:center;justify-content:space-between;background:var(--sc-high);border-radius:var(--sh-md);padding:6px 10px';
-      row.innerHTML='<span style="font-family:monospace;font-size:var(--fs-body-md)">✏️ '+esc(p)+(isDefault?' <span class="muted" style="font-size:var(--fs-label-lg)">（默认）</span>':'')+'</span>';
-      if(isDefault){
-        // defaults come back on removal server-side — don't show a button
-        // that pretends to work
-        var tag=document.createElement('span');
-        tag.className='muted';tag.style.fontSize='var(--fs-label-lg)';tag.textContent='内置';
-        row.appendChild(tag);box.appendChild(row);
-        return;
+      var isDef=POLICY_DEFAULTS.indexOf(p)>=0;
+      var row=document.createElement('div');row.className='pm-row';
+      row.innerHTML='<span><code>'+esc(p)+'</code></span>'+
+        (isDef?'<span class="pm-tag">内置</span>'
+              :'<button class="btn text" style="color:var(--error)">移除</button>');
+      if(!isDef){
+        row.querySelector('button').onclick=function(){
+          api('/v1/file/policy?path='+encodeURIComponent(p),{method:'DELETE'})
+            .then(function(l){toast('已移除，恢复默认保护','ok');renderPolicy()})
+            .catch(function(e){toast(e.message,'err')});
+        };
       }
-      var del=document.createElement('button');
-      del.className='btn text';del.textContent='移除';
-      del.onclick=function(){
-        api('/v1/file/policy?path='+encodeURIComponent(p),{method:'DELETE'})
-          .then(function(l){toast('已移除，恢复默认保护','ok');renderPolicy()})
-          .catch(function(e){toast(e.message,'err')});
-      };
-      row.appendChild(del);box.appendChild(row);
+      box.appendChild(row);
     });
-    if(!(list||[]).length)box.innerHTML='<div class="muted" style="font-size:var(--fs-label-lg)">（仅默认项）</div>';
-  }).catch(function(){});
+  }).catch(function(e){toast(e.message,'err')});
+}
+function openPolicyModal(){
+  $('#modal-title').textContent='可编辑区（系统区白名单）';
+  $('#modal-body').innerHTML=
+    '<div class="pm-intro">系统区（/etc 等）默认只读保护。加入下面清单的路径可以在文件页直接写入和删除——只开放你确实需要改的目录。</div>'+
+    '<div id="policy-list"></div>'+
+    '<div class="pm-add"><input id="policy-path" placeholder="/etc/samba" spellcheck="false"><button class="btn filled" onclick="policyAdd()">加入</button></div>'+
+    '<p class="pm-note">密码、密钥类文件（shadow、.ssh、*.key）永远受保护，不受此清单影响。</p>';
+  $('#modal-foot').classList.add('hidden');
+  openModal();
+  renderPolicy();
 }
 function policyAdd(){
   var p=$('#policy-path').value.trim();
