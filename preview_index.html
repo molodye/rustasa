@@ -44,32 +44,35 @@
 }
 :root[data-theme="light"]{
   color-scheme:light;
-  /* v0.11.3 精修: 表面不再纯白(tone 94~97), 全组染低饱和青灰, 对比靠 on-surface 拉开 */
+  /* === 亮色第三版「青瓷白」: 原始 #FBFAFF 为底 + 一点灰 + 一点青绿 ===
+     原始太白(死白刺眼) → 加灰; 之前两版绿重 → 青绿只给一丝(G-R=2~3);
+     落点 tone 97.5~99, 保有原始的明亮感, 白而不刺 */
   --primary:#3D6B66;--on-primary:#FFFFFF;--primary-container:#C3F2EC;--on-primary-container:#00201E;
   --secondary:#4A635F;--on-secondary:#FFFFFF;--secondary-container:#CCE8E3;--on-secondary-container:#06201C;
   --tertiary:#5B6E17;--on-tertiary:#FFFFFF;--tertiary-container:#DCF6B4;--on-tertiary-container:#1A2000;
   --error:#BA1A1A;--on-error:#FFFFFF;--error-container:#FFDAD6;--on-error-container:#410002;
   --success:#1D6D40;--on-success:#FFFFFF;--success-container:#A9F1C4;--on-success-container:#00210F;
   --warning:#8A5300;--on-warning:#FFFFFF;
-  --surface-dim:#DCE4E2;--surface:#F2F7F5;
-  --sc-lowest:#FDFEFD;--sc-low:#EDF4F2;--sc:#E7EFED;--sc-high:#DFE8E5;--sc-highest:#D7E1DE;
-  --on-surface:#171D1C;--on-surface-variant:#3F4947;
-  --outline:#6F7977;--outline-variant:#BEC9C6;
-  --inverse-surface:#2B3532;--inverse-on-surface:#EDF4F1;
-  --elev-1:0 1px 3px rgba(20,50,46,.10),0 1px 2px rgba(20,50,46,.06);
-  --elev-2:0 3px 10px rgba(20,50,46,.12),0 1px 4px rgba(20,50,46,.08);
-  --elev-3:0 12px 34px rgba(20,50,46,.16),0 4px 10px rgba(20,50,46,.08);
-  --state:rgba(23,29,28,.06);--state-strong:rgba(23,29,28,.11);
+  /* 表面五级: 五档都从原始对应档加灰+青绿微染 */
+  --surface-dim:#DFE4E7;--surface:#F8FBFD;
+  --sc-lowest:#FBFCFE;--sc-low:#F1F5F7;--sc:#EBF0F2;--sc-high:#E3E9EC;--sc-highest:#DBE1E4;
+  --on-surface:#181C1E;--on-surface-variant:#3D484C;
+  --outline:#6F797B;--outline-variant:#BDC8CA;
+  --inverse-surface:#2A3436;--inverse-on-surface:#EDF2F3;
+  --elev-1:0 1px 3px rgba(30,48,52,.10),0 1px 2px rgba(30,48,52,.06);
+  --elev-2:0 3px 10px rgba(30,48,52,.12),0 1px 4px rgba(30,48,52,.08);
+  --elev-3:0 12px 34px rgba(30,48,52,.16),0 4px 10px rgba(30,48,52,.08);
+  --state:rgba(24,28,30,.06);--state-strong:rgba(24,28,30,.11);
   --scrim:rgba(0,0,0,.35);
-  /* === MD3 联动扩展(亮色) === */
-  --surface-tint:rgba(61,107,102,.035);
+  /* === MD3 联动扩展(青瓷白交互件) === */
+  --surface-tint:transparent;
   --focus-ring:rgba(61,107,102,.30);
   --hover-primary:rgba(61,107,102,.10);
   --ripple:rgba(61,107,102,.14);
   --switch-on:#3D6B66;--switch-on-surface:#FFFFFF;
-  --scrollbar:#C9D4D1;--scrollbar-hover:#AEBDB9;
+  --scrollbar:#CBD4D6;--scrollbar-hover:#ADBBBB;
   --sel-bg:rgba(61,107,102,.12);
-  --code-bg:#EDF3F1;
+  --code-bg:#EDF1F2;
   --t-img:#2E8C74;--t-video:#8C5FC9;--t-audio:#B87A2E;--t-zip:#B89A2E;--t-doc:#6E8A94;--t-pdf:#C96A6A;--t-sheet:#2E96A8;--t-slide:#C96A9A;
   --brand-blue:#2E8CA0;
 }
@@ -265,8 +268,19 @@ input:focus,select:focus{border-bottom:2px solid var(--primary);padding-bottom:1
 .list-row.dir .l-ico{color:var(--primary)}
 /* v0.11.2: same zone coloring as tiles, for the list view */
 .list-row.dir[data-zone=protected] .l-ico{color:var(--outline,var(--on-surface-variant))}
-.list-row.dir[data-zone=editable] .l-ico{color:var(--tertiary,#7d5260)}
+.list-row.dir[data-zone=editable] .l-ico{color:var(--primary)}
 .list-row.dir[data-zone=forbidden] .l-ico{color:var(--error,#b3261e)}
+/* zone 角标: 权限一目了然(protected=锁/只读, editable=铅笔/可写, forbidden=叉/禁碰) */
+.l-zb,.t-zb{position:absolute;display:flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;font-size:10px}
+.list-row .l-zb{right:52px;top:50%;transform:translateY(-50%)}
+.tile .t-zb{top:6px;left:6px}
+.t-zb[data-z=protected]{background:var(--sc-high);color:var(--on-surface-variant)}
+.t-zb[data-z=editable]{background:var(--primary-container);color:var(--on-primary-container)}
+.t-zb[data-z=forbidden]{background:var(--error-container);color:var(--on-error-container)}
+.l-zb[data-z=protected]{background:var(--sc-high);color:var(--on-surface-variant)}
+.l-zb[data-z=editable]{background:var(--primary-container);color:var(--on-primary-container)}
+.l-zb[data-z=forbidden]{background:var(--error-container);color:var(--on-error-container)}
+.t-zb svg{width:9px;height:9px}
 .list-row.img .l-ico{color:var(--t-img)}.list-row.video .l-ico{color:var(--t-video)}
 .list-row.audio .l-ico{color:var(--t-audio)}.list-row.zip .l-ico{color:var(--t-zip)}
 .list-row.pdf .l-ico{color:var(--t-pdf)}.list-row.sheet .l-ico{color:var(--t-sheet)}
@@ -983,7 +997,7 @@ window.fetch = function(url, opt){
     return __json(__OK(url.indexOf('sort=ram')>=0?byRam:byCpu));
   }
   if(url.indexOf('/v1/about')>=0) return __json(__OK({
-    rustasa_version:'0.11.3', os:'Debian GNU/Linux 13 (trixie)', device:'NanoPC-T4 (FriendlyElec)',
+    rustasa_version:'1.0.0', os:'Debian GNU/Linux 13 (trixie)', device:'NanoPC-T4 (FriendlyElec)',
     kernel:'6.1.53-vendor-rk3568x', cpu:'RK3399 (2×A72 + 4×A53)', gpu:'Mali-T860 MP4', ncpu:6, arch:'aarch64',
     cpu_temp:Math.round(__clock.cpuTemp*10)/10, mem_total:4026531840, swap_total:2147483648,
     uptime_secs:3902400, host_ip:'192.168.1.20', host_ip6:'',
@@ -1470,15 +1484,20 @@ function tile(name,isdir,path,noMenu,shared,zone){
   t.className=cls;
   t.title=name+'（'+typeTip+'）';
   if(isdir)t.dataset.zone=zone; // folder icon color follows the permission zone
+  var zb='';
+  if(isdir&&zone==='protected')zb='<span class="t-zb" data-z="protected" title="只读：可浏览和下载，写入需加入可编辑区">'+icoSvg('i-key')+'</span>';
+  if(isdir&&zone==='editable')zb='<span class="t-zb" data-z="editable" title="可编辑区：允许写入、删除等全部操作">'+icoSvg('i-edit')+'</span>';
+  if(zone==='forbidden')zb='<span class="t-zb" data-z="forbidden" title="黑名单：可浏览和下载，不可写入">'+icoSvg('i-close')+'</span>';
   t.innerHTML='<span class="t-ico">'+icon+'</span>'+
     '<div class="t-name">'+esc(name)+'</div>'+
     (shared?'<span class="t-badge">共享</span>':'')+
+    zb+
     (zoneChip(zone))+
     (noMenu?'':'<span class="t-dots" title="操作">'+icoSvg('i-more')+'</span>');
   t.onclick=function(){
     if(isdir){state.path=path;state.sel.clear();renderFiles();renderToolbar();}
     else{
-      if(zone==='forbidden'){toast('受保护文件：内容不可查看','err');return;}
+      if(zone==='forbidden'&&isdir===false){/* 黑名单文件: 可选中/下载, 内容不可在线查看 */}
       if(state.sel.has(path))state.sel.delete(path);else state.sel.add(path);
       t.classList.toggle('selected',state.sel.has(path));
       renderToolbar();
@@ -1506,15 +1525,20 @@ function listRow(name,isdir,path,noMenu,shared,zone){
   t.className=cls;
   t.title=name+'（'+typeTip+'）';
   if(isdir)t.dataset.zone=zone;
+  var zb='';
+  if(isdir&&zone==='protected')zb='<span class="l-zb" data-z="protected" title="只读：可浏览和下载，写入需加入可编辑区">'+icoSvg('i-key')+'</span>';
+  if(isdir&&zone==='editable')zb='<span class="l-zb" data-z="editable" title="可编辑区：允许写入、删除等全部操作">'+icoSvg('i-edit')+'</span>';
+  if(zone==='forbidden')zb='<span class="l-zb" data-z="forbidden" title="黑名单：可浏览和下载，不可写入">'+icoSvg('i-close')+'</span>';
   t.innerHTML='<span class="l-ico">'+icon+'</span>'+
     '<span class="l-name">'+esc(name)+'</span>'+
     (shared?'<span class="t-badge">共享</span>':'')+
+    zb+
     (zoneChip(zone))+
     (noMenu?'':'<span class="l-dots" title="操作">'+icoSvg('i-more')+'</span>');
   t.onclick=function(){
     if(isdir){state.path=path;state.sel.clear();renderFiles();renderToolbar();}
     else{
-      if(zone==='forbidden'){toast('受保护文件：内容不可查看','err');return;}
+      if(zone==='forbidden'&&isdir===false){/* 黑名单文件: 可选中/下载, 内容不可在线查看 */}
       if(state.sel.has(path))state.sel.delete(path);else state.sel.add(path);
       t.classList.toggle('selected',state.sel.has(path));
       renderToolbar();
@@ -1682,9 +1706,11 @@ function openRowMenu(e,path,isdir,name,zone){
   var writable=zoneWritable({zone:zone});
   var forbidden=(zone==='forbidden');
   if(forbidden){
-    // blacklist: NO download (content may not leave), no copy-path games —
-    // only the explanation entry
-    m.appendChild(mi(icoSvg('i-lock'),'受保护文件',false,function(){toast('受保护文件：仅可查看名称，内容不可读取或下载','err')}));
+    // blacklist (v0.11.5 policy): visible + downloadable, no write/copy games.
+    // The badge explains WHY the actions are missing.
+    m.appendChild(mi(icoSvg('i-download'),'下载',false,function(){downloadFile(path,isdir)}));
+    m.appendChild(mi(icoSvg('i-copy'),'拷贝路径',false,function(){copyText(path)}));
+    m.appendChild(mi(icoSvg('i-lock'),'黑名单文件：不可写入、不可重命名或删除',false,function(){toast('黑名单文件：仅可浏览和下载，写入类操作被保护','err')}));
     m.classList.add('show');
     var mw=m.offsetWidth||176,mh=m.offsetHeight||60;
     var x=e.clientX,y=e.clientY;

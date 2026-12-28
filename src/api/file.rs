@@ -43,7 +43,8 @@ fn to_host_path(p: &std::path::Path) -> String {
 }
 
 /// Legacy resolver, now a thin wrapper over file_policy::resolve.
-/// `writable=false` → read/download/copy-source (only forbidden rejects);
+/// `writable=false` → read/download/copy-source (all zones pass — blacklist
+/// files are visible and downloadable since v0.11.5);
 /// `writable=true`  → full mutation gate (forbidden + protected + pseudo-fs).
 fn resolve_path(req: &str, writable: bool) -> Result<PathBuf, String> {
     file_policy::resolve(req, writable)

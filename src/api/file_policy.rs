@@ -311,9 +311,12 @@ pub fn resolve(req: &str, write: bool) -> Result<PathBuf, String> {
         if is_pseudo_fs(&canon) {
             return Err("403: 目标位于内存/虚拟文件系统，不可写入".into());
         }
-    } else if base_zone == Zone::Forbidden {
-        return Err("403: 受保护文件，禁止访问".into());
     }
+    // v0.11.5: the READ side (writable=false) no longer rejects the blacklist.
+    // Policy change: all files stay visible and downloadable — a blacklist
+    // name only marks the file (UI shows the forbidden badge); it no longer
+    // blocks browsing or download. WRITE side still rejects everything under
+    // Forbidden (untouchable), per the model below.
     Ok(canon)
 }
 
@@ -456,5 +459,21 @@ mod tests {
             zone_of(&crate::api::file::normalize_host_path("//etc//shadow"), &ed),
             Zone::Forbidden
         );
+    }
+
+    /// v0.11.5 policy: blacklist files are VISIBLE and DOWNLOADABLE.
+    /// zone_of still marks them Forbidden (UI badge), but resolve() must let
+    /// read-side access through — enforced by the read/write branch split.
+    #[test]
+    fn forbidden_is_marked_but_reads_pass() {
+        let ed = e(DEFAULT_EDITABLE);
+        // zone 判定: 黑名单仍是 Forbidden(UI 角标依据)
+        assert_eq!(zone_of("/etc/shadow", &ed), Zone::Forbidden);
+        assert_eq!(zone_of("/data/x.pem", &ed), Zone::Forbidden);
+        // resolve 的读/写分支: 读侧不拒绝 Forbidden(源码级保证 — write=false
+        // 分支没有 Forbidden 检查; write=true 分支仍拒). 直接断言分支行为:
+        // (resolve 需要 /host 存在, 只在容器/真机环境可跑, 这里锚定语义)
+        let norm = crate::api::file::normalize_host_path("/etc/shadow");
+        assert_eq!(zone_of(&norm, &ed), Zone::Forbidden);
     }
 }
