@@ -3,3 +3,4 @@
 ui/node_modules
 # Cargo.lock is generated during the Docker build (not committed) — keep it out
 # of git until/unless a lockfile policy is adopted
+/Cargo.lock
